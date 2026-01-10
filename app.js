@@ -313,7 +313,8 @@ function calculateCorrelation(arr) {
 }
 
 // Generate array
-function generateArray() {
+// Generate array AND pre-compute the sort
+async function generateArray() {
     const size = parseInt(arraySizeInput.value);
     const seedStr = seedInput.value || 'default';
     const redProb = parseFloat(redProbInput.value);
@@ -349,15 +350,37 @@ function generateArray() {
     }
     
     originalArray = array.map(item => ({ ...item }));
-    resetState();
+    resetPlaybackState();
     renderArray();
     updateStats();
     recordHistory();
     updateCharts();
+    
+    // Pre-compute the sort immediately
+    generateBtn.textContent = '⏳ Computing...';
+    generateBtn.disabled = true;
+    setPlaybackButtonsEnabled(false);
+    
+    // Allow UI to update
+    await new Promise(resolve => setTimeout(resolve, 10));
+    
+    await runWasmSort();
+    
+    generateBtn.textContent = 'Generate';
+    generateBtn.disabled = false;
+    setPlaybackButtonsEnabled(true);
+    startBtn.textContent = '▶ Play';
 }
 
-// Reset state
-function resetState() {
+// Helper to enable/disable playback buttons
+function setPlaybackButtonsEnabled(enabled) {
+    startBtn.disabled = !enabled;
+    stepBtn.disabled = !enabled;
+    resetBtn.disabled = !enabled;
+}
+
+// Reset playback state (keeps sortResult)
+function resetPlaybackState() {
     isRunning = false;
     iteration = 0;
     swapCount = 0;
@@ -377,10 +400,8 @@ function resetState() {
         stability: [],
         defects: []
     };
-    sortResult = null;
     playbackIndex = 0;
     clearCheckpoints();
-    startBtn.textContent = '▶ Start Sort';
     if (animationId) {
         cancelAnimationFrame(animationId);
         animationId = null;
@@ -391,10 +412,19 @@ function resetState() {
     }
 }
 
-// Reset to original
-function resetToOriginal() {
+// Full reset including sortResult
+function resetState() {
+    resetPlaybackState();
+    sortResult = null;
+    startBtn.textContent = '▶ Play';
+}
+
+// Reset playback to beginning (keeps precomputed sort)
+function resetPlayback() {
+    stopPlayback();
     array = originalArray.map(item => ({ ...item }));
-    resetState();
+    resetPlaybackState();
+    startBtn.textContent = '▶ Play';
     renderArray();
     updateStats();
     recordHistory();
@@ -904,8 +934,7 @@ function playbackStep() {
 // Stop playback
 function stopPlayback() {
     isRunning = false;
-    startBtn.textContent = '▶ Start Sort';
-    startBtn.disabled = false;
+    startBtn.textContent = '▶ Play';
     if (playbackInterval) {
         clearTimeout(playbackInterval);
         playbackInterval = null;
@@ -916,29 +945,23 @@ function stopPlayback() {
     }
 }
 
-// Start/pause
-async function toggleSort() {
+// Playback controls
+// Play/Pause toggle - just controls playback, no computation
+function toggleSort() {
+    if (!sortResult) {
+        // No sort computed yet, shouldn't happen but handle gracefully
+        console.warn('No sort result available - click Generate first');
+        return;
+    }
+    
     if (isRunning) {
         stopPlayback();
         return;
     }
     
-    // If already sorted, reset first
-    if (sortResult && playbackIndex >= sortResult.iterations.length - 1) {
-        resetToOriginal();
-    }
-    
-    // If we don't have sort results yet, compute them
-    if (!sortResult) {
-        startBtn.textContent = '⏳ Computing...';
-        startBtn.disabled = true;
-        
-        // Allow UI to update before heavy computation
-        await new Promise(resolve => setTimeout(resolve, 10));
-        
-        await runWasmSort();
-        
-        startBtn.disabled = false;
+    // If already at the end, reset to beginning first
+    if (playbackIndex >= sortResult.iterations.length - 1) {
+        resetPlayback();
     }
     
     // Start playback
@@ -947,18 +970,14 @@ async function toggleSort() {
     playbackStep();
 }
 
-// Step through one iteration
-async function stepSort() {
-    stopPlayback();
-    
-    // If we don't have sort results yet, compute them
+// Step through one iteration - just advances playback, no computation
+function stepSort() {
     if (!sortResult) {
-        startBtn.textContent = '⏳ Computing...';
-        startBtn.disabled = true;
-        await new Promise(resolve => setTimeout(resolve, 10));
-        await runWasmSort();
-        startBtn.disabled = false;
+        console.warn('No sort result available - click Generate first');
+        return;
     }
+    
+    stopPlayback();
     
     // Advance one iteration
     if (playbackIndex < sortResult.iterations.length - 1) {
@@ -982,7 +1001,7 @@ async function stepSort() {
 generateBtn.addEventListener('click', generateArray);
 startBtn.addEventListener('click', toggleSort);
 stepBtn.addEventListener('click', stepSort);
-resetBtn.addEventListener('click', resetToOriginal);
+resetBtn.addEventListener('click', resetPlayback);
 speedInput.addEventListener('input', () => {
     const speed = parseInt(speedInput.value);
     const label = document.getElementById('speedLabel');
