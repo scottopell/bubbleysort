@@ -84,8 +84,8 @@ function initCharts() {
             },
             y: {
                 grid: { color: '#333' },
-                ticks: { color: '#888' },
-                beginAtZero: true
+                ticks: { color: '#888' }
+                // No beginAtZero - let it auto-scale
             }
         },
         plugins: {
@@ -108,7 +108,7 @@ function initCharts() {
                 tension: 0.1
             }]
         },
-        options: { ...chartOptions, scales: { ...chartOptions.scales, y: { ...chartOptions.scales.y, max: 100 } } }
+        options: { ...chartOptions, scales: { ...chartOptions.scales, y: { ...chartOptions.scales.y, min: 0, max: 100 } } }
     });
 
     charts.colorPosition = new Chart(document.getElementById('colorPositionChart'), {
@@ -176,7 +176,7 @@ function initCharts() {
                 tension: 0.1
             }]
         },
-        options: { ...chartOptions, scales: { ...chartOptions.scales, y: { ...chartOptions.scales.y, max: 1 } } }
+        options: chartOptions
     });
 
     charts.swapRate = new Chart(document.getElementById('swapRateChart'), {
@@ -278,8 +278,6 @@ function initCharts() {
                     position: 'left',
                     grid: { color: '#333' },
                     ticks: { color: '#888' },
-                    min: 0,
-                    max: 1,
                     title: { display: true, text: 'Stability', color: '#00ffff' }
                 },
                 y1: {
