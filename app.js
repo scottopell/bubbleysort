@@ -38,11 +38,19 @@ let history = {
     swapsRR: [],
     swapsGG: [],
     swapsRG: [],
-    separation: []
+    separation: [],
+    stability: [],
+    defects: []
 };
 
 // Current swap stats for this iteration
 let currentSwaps = { RR: 0, GG: 0, RG: 0 };
+
+// Defect tracking
+let defectCount = 0;
+
+// Stability tracking for duplicates
+let stabilityViolations = 0;
 
 // Charts
 let charts = {};
@@ -57,6 +65,11 @@ const arraySizeInput = document.getElementById('arraySize');
 const seedInput = document.getElementById('seed');
 const redProbInput = document.getElementById('redProb');
 const speedInput = document.getElementById('speed');
+const duplicateProbInput = document.getElementById('duplicateProb');
+const defectSkipCompare = document.getElementById('defectSkipCompare');
+const defectWrongSwap = document.getElementById('defectWrongSwap');
+const defectNoSwap = document.getElementById('defectNoSwap');
+const defectRandomSwap = document.getElementById('defectRandomSwap');
 
 // Initialize charts
 function initCharts() {
@@ -231,6 +244,55 @@ function initCharts() {
         },
         options: chartOptions
     });
+
+    charts.stability = new Chart(document.getElementById('stabilityChart'), {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Stability Score',
+                    data: [],
+                    borderColor: '#00ffff',
+                    backgroundColor: 'rgba(0, 255, 255, 0.1)',
+                    fill: true,
+                    tension: 0.1,
+                    yAxisID: 'y'
+                },
+                {
+                    label: 'Defects Triggered',
+                    data: [],
+                    borderColor: '#ff4466',
+                    tension: 0.1,
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            ...chartOptions,
+            scales: {
+                x: { grid: { color: '#333' }, ticks: { color: '#888' } },
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    grid: { color: '#333' },
+                    ticks: { color: '#888' },
+                    min: 0,
+                    max: 1,
+                    title: { display: true, text: 'Stability', color: '#00ffff' }
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    grid: { drawOnChartArea: false },
+                    ticks: { color: '#ff4466' },
+                    title: { display: true, text: 'Defects', color: '#ff4466' }
+                }
+            }
+        }
+    });
 }
 
 // Calculate sortedness (0-100%)
@@ -278,6 +340,67 @@ function calculateSeparation(arr) {
     return Math.abs(redAvg - greenAvg);
 }
 
+// Calculate stability score (for elements with same value, do they maintain original relative order?)
+function calculateStability(arr) {
+    // Group elements by value
+    const groups = {};
+    arr.forEach((item, currentPos) => {
+        if (!groups[item.value]) groups[item.value] = [];
+        groups[item.value].push({ originalIndex: item.originalIndex, currentPos });
+    });
+    
+    let totalPairs = 0;
+    let stablePairs = 0;
+    
+    // For each group with duplicates, check if relative order is preserved
+    Object.values(groups).forEach(group => {
+        if (group.length < 2) return;
+        
+        for (let i = 0; i < group.length; i++) {
+            for (let j = i + 1; j < group.length; j++) {
+                totalPairs++;
+                // Original order: i came before j if originalIndex[i] < originalIndex[j]
+                // Current order: i comes before j if currentPos[i] < currentPos[j]
+                const originalOrder = group[i].originalIndex < group[j].originalIndex;
+                const currentOrder = group[i].currentPos < group[j].currentPos;
+                if (originalOrder === currentOrder) stablePairs++;
+            }
+        }
+    });
+    
+    if (totalPairs === 0) return 1; // No duplicates, perfectly stable by definition
+    return stablePairs / totalPairs;
+}
+
+// Count stability violations for duplicates with different colors
+function countColorStabilityIssues(arr) {
+    const groups = {};
+    arr.forEach((item, currentPos) => {
+        if (!groups[item.value]) groups[item.value] = [];
+        groups[item.value].push({ ...item, currentPos });
+    });
+    
+    let issues = 0;
+    Object.values(groups).forEach(group => {
+        if (group.length < 2) return;
+        // Check if colors swapped relative position among same-value elements
+        for (let i = 0; i < group.length; i++) {
+            for (let j = i + 1; j < group.length; j++) {
+                const origI = group[i].originalIndex;
+                const origJ = group[j].originalIndex;
+                const currI = group[i].currentPos;
+                const currJ = group[j].currentPos;
+                
+                // If original order flipped, it's a stability violation
+                if ((origI < origJ) !== (currI < currJ)) {
+                    issues++;
+                }
+            }
+        }
+    });
+    return issues;
+}
+
 // Calculate correlation between value and color
 function calculateCorrelation(arr) {
     // Encode colors: red=0, green=1
@@ -309,15 +432,34 @@ function generateArray() {
     const size = parseInt(arraySizeInput.value);
     const seedStr = seedInput.value || 'default';
     const redProb = parseFloat(redProbInput.value);
+    const duplicateProb = parseInt(duplicateProbInput?.value || 0) / 100;
     
     const rng = mulberry32(hashSeed(seedStr));
     
     array = [];
+    
+    // First pass: generate base values
+    const baseValues = [];
     for (let i = 0; i < size; i++) {
+        baseValues.push(Math.floor(rng() * 100) + 1);
+    }
+    
+    // Second pass: create duplicates based on probability
+    for (let i = 0; i < size; i++) {
+        let value;
+        if (i > 0 && rng() < duplicateProb) {
+            // Pick a random previous value to duplicate
+            const sourceIdx = Math.floor(rng() * i);
+            value = array[sourceIdx].value;
+        } else {
+            value = baseValues[i];
+        }
+        
         array.push({
-            value: Math.floor(rng() * 100) + 1,
+            value: value,
             color: rng() < redProb ? 'red' : 'green',
-            id: i
+            id: i,  // Original position - used for stability tracking
+            originalIndex: i
         });
     }
     
@@ -334,6 +476,8 @@ function resetState() {
     isRunning = false;
     iteration = 0;
     swapCount = 0;
+    defectCount = 0;
+    stabilityViolations = 0;
     currentSwaps = { RR: 0, GG: 0, RG: 0 };
     history = {
         iterations: [],
@@ -344,7 +488,9 @@ function resetState() {
         swapsRR: [],
         swapsGG: [],
         swapsRG: [],
-        separation: []
+        separation: [],
+        stability: [],
+        defects: []
     };
     sortingGenerator = null;
     startBtn.textContent = '▶ Start Sort';
@@ -415,6 +561,10 @@ function updateStats() {
     document.getElementById('redAvgPos').textContent = redAvg !== null ? redAvg.toFixed(1) : '-';
     document.getElementById('greenAvgPos').textContent = greenAvg !== null ? greenAvg.toFixed(1) : '-';
     document.getElementById('colorClustering').textContent = calculateClustering(array).toFixed(2);
+    
+    const stability = calculateStability(array);
+    document.getElementById('stabilityScore').textContent = (stability * 100).toFixed(0) + '%';
+    document.getElementById('defectCount').textContent = defectCount;
 }
 
 // Record history
@@ -428,6 +578,8 @@ function recordHistory() {
     history.swapsGG.push(currentSwaps.GG);
     history.swapsRG.push(currentSwaps.RG);
     history.separation.push(calculateSeparation(array));
+    history.stability.push(calculateStability(array));
+    history.defects.push(defectCount);
 }
 
 // Update charts
@@ -490,23 +642,55 @@ function updateCharts() {
     charts.separation.data.datasets[0].data = history.separation;
     charts.separation.update('none');
 
+    // Stability chart
+    charts.stability.data.labels = history.iterations;
+    charts.stability.data.datasets[0].data = history.stability;
+    charts.stability.data.datasets[1].data = history.defects;
+    charts.stability.update('none');
+
     // Update analysis
     updateAnalysis();
 }
 
-// Bubble sort generator
+// Bubble sort generator with defect injection
 function* bubbleSortGenerator() {
     const n = array.length;
+    const rng = mulberry32(Date.now()); // Random for defect injection
+    
+    const skipProb = parseInt(defectSkipCompare?.value || 0) / 100;
+    const wrongSwapProb = parseInt(defectWrongSwap?.value || 0) / 100;
+    const noSwapProb = parseInt(defectNoSwap?.value || 0) / 100;
+    const randomSwapProb = parseInt(defectRandomSwap?.value || 0) / 100;
     
     for (let i = 0; i < n - 1; i++) {
         let swapped = false;
         currentSwaps = { RR: 0, GG: 0, RG: 0 };
         
         for (let j = 0; j < n - i - 1; j++) {
+            // DEFECT: Skip comparison entirely
+            if (rng() < skipProb) {
+                defectCount++;
+                continue;
+            }
+            
             // Yield for comparison visualization
             yield { type: 'compare', indices: [j, j + 1] };
             
-            if (array[j].value > array[j + 1].value) {
+            let shouldSwap = array[j].value > array[j + 1].value;
+            
+            // DEFECT: Swap when we shouldn't
+            if (!shouldSwap && rng() < wrongSwapProb) {
+                shouldSwap = true;
+                defectCount++;
+            }
+            
+            // DEFECT: Don't swap when we should
+            if (shouldSwap && rng() < noSwapProb) {
+                shouldSwap = false;
+                defectCount++;
+            }
+            
+            if (shouldSwap) {
                 // Track swap by color
                 const color1 = array[j].color;
                 const color2 = array[j + 1].color;
@@ -521,9 +705,21 @@ function* bubbleSortGenerator() {
                 
                 yield { type: 'swap', indices: [j, j + 1] };
             }
+            
+            // DEFECT: Random swap with another element
+            if (rng() < randomSwapProb) {
+                const randomIdx = Math.floor(rng() * n);
+                if (randomIdx !== j) {
+                    [array[j], array[randomIdx]] = [array[randomIdx], array[j]];
+                    defectCount++;
+                    swapCount++;
+                    yield { type: 'swap', indices: [j, randomIdx] };
+                }
+            }
         }
         
         iteration++;
+        stabilityViolations = countColorStabilityIssues(array);
         recordHistory();
         yield { type: 'iteration' };
         
@@ -688,6 +884,7 @@ function updateAnalysis() {
     
     const initialClustering = history.clustering.length > 0 ? history.clustering[0] : 0;
     const finalClustering = history.clustering.length > 0 ? history.clustering[history.clustering.length - 1] : 0;
+    const finalStability = history.stability.length > 0 ? history.stability[history.stability.length - 1] : 1;
     
     let analysis = `
         <p><strong>Initial Conditions:</strong></p>
@@ -724,6 +921,24 @@ function updateAnalysis() {
             `This seed created nearly random color-value assignment. 
              Color positions fluctuate without strong directional trend.`
         }</p>
+        
+        <p><strong>Stability Analysis (Duplicates):</strong></p>
+        <ul>
+            <li>Final stability score: ${(finalStability * 100).toFixed(0)}% 
+                ${finalStability < 1 ? '(⚠️ unstable - duplicates changed relative order)' : '(✅ stable)'}</li>
+            <li>Stability violations: ${stabilityViolations} pairs of equal elements swapped order</li>
+            <li><em>Note: Bubble sort IS stable when implemented correctly. Violations indicate either 
+                defects were injected, or this is an edge case in the tracking.</em></li>
+        </ul>
+        
+        ${defectCount > 0 ? `
+        <p><strong>⚠️ Defect Impact:</strong></p>
+        <ul>
+            <li>Total defects triggered: ${defectCount}</li>
+            <li>Final sortedness: ${calculateSortedness(array)}% 
+                ${calculateSortedness(array) < 100 ? '(defects prevented complete sorting!)' : ''}</li>
+        </ul>
+        ` : ''}
     `;
     
     analysisDiv.innerHTML = analysis;
