@@ -367,10 +367,20 @@ function resetToOriginal() {
 // Render array
 function renderArray(comparing = [], swapping = []) {
     const maxValue = Math.max(...array.map(item => item.value));
-    const barWidth = Math.max(20, Math.min(50, (arrayDisplay.offsetWidth - 100) / array.length));
+    const containerWidth = arrayDisplay.offsetWidth - 20;
+    const gap = array.length > 100 ? 0 : 1;
+    const barWidth = Math.max(2, Math.floor((containerWidth - gap * array.length) / array.length));
+    const showValues = array.length <= 30;
+    
+    // Toggle value display class
+    if (showValues) {
+        arrayDisplay.classList.add('show-values');
+    } else {
+        arrayDisplay.classList.remove('show-values');
+    }
     
     arrayDisplay.innerHTML = array.map((item, idx) => {
-        const height = (item.value / maxValue) * 160;
+        const height = (item.value / maxValue) * 180;
         const isComparing = comparing.includes(idx);
         const isSwapping = swapping.includes(idx);
         const gradient = item.color === 'red' 
@@ -526,7 +536,20 @@ function* bubbleSortGenerator() {
 // Get delay based on speed
 function getDelay() {
     const speed = parseInt(speedInput.value);
-    return Math.max(10, 500 - speed * 4.9);
+    // Exponential scale: 1=500ms, 50=50ms, 100=1ms, 150=0ms (instant)
+    if (speed >= 150) return 0;
+    if (speed >= 100) return Math.max(1, 10 - (speed - 100) * 0.2);
+    return Math.max(1, 500 * Math.pow(0.96, speed));
+}
+
+// How many steps to batch at high speeds
+function getStepBatch() {
+    const speed = parseInt(speedInput.value);
+    if (speed >= 150) return 1000; // instant
+    if (speed >= 130) return 100;
+    if (speed >= 110) return 20;
+    if (speed >= 100) return 5;
+    return 1;
 }
 
 // Run animation step
@@ -547,15 +570,20 @@ function runStep() {
     }
     
     const { type, indices } = result.value;
+    const speed = parseInt(speedInput.value);
+    const isInstant = speed >= 150;
     
     if (type === 'compare') {
-        renderArray(indices);
+        if (!isInstant) renderArray(indices);
     } else if (type === 'swap') {
-        renderArray([], indices);
+        if (!isInstant) renderArray([], indices);
     } else if (type === 'iteration') {
-        updateStats();
-        updateCharts();
-        renderArray();
+        // Always update on iteration boundaries, but throttle for instant mode
+        if (!isInstant || iteration % 10 === 0) {
+            updateStats();
+            updateCharts();
+            renderArray();
+        }
     }
     
     return true;
@@ -565,12 +593,22 @@ function runStep() {
 function animate() {
     if (!isRunning) return;
     
-    const shouldContinue = runStep();
+    const batch = getStepBatch();
+    let shouldContinue = true;
+    
+    for (let i = 0; i < batch && shouldContinue && isRunning; i++) {
+        shouldContinue = runStep();
+    }
     
     if (shouldContinue && isRunning) {
-        setTimeout(() => {
+        const delay = getDelay();
+        if (delay === 0) {
             animationId = requestAnimationFrame(animate);
-        }, getDelay());
+        } else {
+            setTimeout(() => {
+                animationId = requestAnimationFrame(animate);
+            }, delay);
+        }
     }
 }
 
@@ -618,6 +656,15 @@ generateBtn.addEventListener('click', generateArray);
 startBtn.addEventListener('click', toggleSort);
 stepBtn.addEventListener('click', stepSort);
 resetBtn.addEventListener('click', resetToOriginal);
+speedInput.addEventListener('input', () => {
+    const speed = parseInt(speedInput.value);
+    const label = document.getElementById('speedLabel');
+    if (label) {
+        if (speed >= 150) label.textContent = 'INSTANT';
+        else if (speed >= 100) label.textContent = 'FAST';
+        else label.textContent = speed;
+    }
+});
 
 // Update analysis text
 function updateAnalysis() {

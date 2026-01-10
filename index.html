@@ -97,31 +97,37 @@
             display: flex;
             align-items: flex-end;
             justify-content: center;
-            gap: 2px;
-            height: 180px;
+            gap: 1px;
+            height: 200px;
+            overflow-x: auto;
+            padding: 10px 5px;
         }
         .bar {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: flex-end;
-            min-width: 20px;
-            transition: height 0.1s, background 0.1s;
-            border-radius: 3px 3px 0 0;
+            min-width: 2px;
+            transition: none;
+            border-radius: 1px 1px 0 0;
             position: relative;
         }
         .bar.comparing {
-            box-shadow: 0 0 10px #fff;
+            box-shadow: 0 0 6px #fff;
         }
         .bar.swapping {
-            box-shadow: 0 0 15px #ffff00;
+            box-shadow: 0 0 8px #ffff00;
         }
         .bar-value {
-            font-size: 10px;
+            font-size: 8px;
             color: #fff;
             text-shadow: 1px 1px 2px #000;
             position: absolute;
-            top: 5px;
+            top: 2px;
+            display: none;
+        }
+        .show-values .bar-value {
+            display: block;
         }
         .charts-grid {
             display: grid;
@@ -199,7 +205,7 @@
     <div class="controls">
         <div class="control-group">
             <label>Array Size</label>
-            <input type="number" id="arraySize" value="20" min="5" max="50">
+            <input type="number" id="arraySize" value="20" min="5" max="500">
         </div>
         <div class="control-group">
             <label>Random Seed</label>
@@ -211,7 +217,8 @@
         </div>
         <div class="control-group speed-control">
             <label>Speed</label>
-            <input type="range" id="speed" min="1" max="100" value="50">
+            <input type="range" id="speed" min="1" max="200" value="50">
+            <span id="speedLabel">50</span>
         </div>
         <button id="generateBtn">Generate Array</button>
         <button id="startBtn">▶ Start Sort</button>
