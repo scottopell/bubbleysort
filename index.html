@@ -17,35 +17,148 @@
             background: #1a1a2e;
             color: #eee;
             min-height: 100vh;
-            padding: 20px;
+            display: flex;
         }
+        
+        /* Sidebar */
+        .sidebar {
+            width: 260px;
+            background: #0f0f23;
+            border-right: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: fixed;
+            left: 0;
+            top: 0;
+            overflow: hidden;
+        }
+        .sidebar-header {
+            padding: 15px;
+            border-bottom: 1px solid #333;
+            background: #16213e;
+        }
+        .sidebar-header h2 {
+            color: #00d9ff;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .session-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        .session-item {
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            background: #16213e;
+            border: 2px solid transparent;
+            transition: all 0.15s;
+        }
+        .session-item:hover {
+            background: #1a2744;
+        }
+        .session-item.active {
+            border-color: #00d9ff;
+            background: #1a2744;
+        }
+        .session-item .session-seed {
+            font-weight: bold;
+            color: #00d9ff;
+            font-size: 13px;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .session-item .session-params {
+            font-size: 11px;
+            color: #888;
+            line-height: 1.4;
+        }
+        .session-item .session-params span {
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .session-item .session-result {
+            font-size: 11px;
+            color: #00ff88;
+            margin-top: 4px;
+        }
+        .session-empty {
+            text-align: center;
+            color: #666;
+            padding: 20px;
+            font-size: 12px;
+        }
+        
+        /* Main content */
+        .main-content {
+            flex: 1;
+            margin-left: 260px;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        
         h1 {
             text-align: center;
             margin-bottom: 20px;
             color: #00d9ff;
             font-size: 1.8em;
         }
-        .controls {
+        
+        /* Control panels */
+        .control-panels {
             display: flex;
-            gap: 12px;
-            justify-content: center;
-            align-items: flex-end;
-            flex-wrap: wrap;
+            gap: 15px;
             margin-bottom: 20px;
+        }
+        .control-panel {
             padding: 15px;
             background: #16213e;
             border-radius: 10px;
         }
+        .control-panel h3 {
+            font-size: 11px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+        }
+        
+        /* Generation controls */
+        .generation-panel {
+            flex: 1;
+        }
+        .generation-panel .controls-row {
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+            flex-wrap: wrap;
+        }
+        
+        /* Playback controls */
+        .playback-panel {
+            display: flex;
+            flex-direction: column;
+        }
+        .playback-panel .controls-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        
         .control-group {
             display: flex;
             flex-direction: column;
             gap: 4px;
         }
         .control-group label {
-            font-size: 11px;
-            color: #888;
+            font-size: 10px;
+            color: #666;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
         }
         .control-group.defect label {
             color: #ff6b6b;
@@ -56,7 +169,7 @@
             border-radius: 5px;
             background: #0f0f23;
             color: #fff;
-            width: 100px;
+            width: 90px;
             font-size: 14px;
         }
         .control-group.defect input {
@@ -69,7 +182,7 @@
             align-items: center;
         }
         .speed-control input[type="range"] {
-            width: 80px;
+            width: 100px;
         }
         .speed-control .speed-label {
             font-size: 12px;
@@ -213,114 +326,159 @@
         .analysis-panel .success {
             color: #00ff88;
         }
+        
+        /* No session selected state */
+        .no-session {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px 20px;
+            color: #666;
+            text-align: center;
+        }
+        .no-session h2 {
+            color: #888;
+            margin-bottom: 10px;
+        }
+        .no-session p {
+            font-size: 14px;
+        }
     </style>
 </head>
 <body>
-    <h1>🫧 Bubble Sort Visualizer</h1>
-    
-    <div class="controls">
-        <div class="control-group">
-            <label>Array Size</label>
-            <input type="number" id="arraySize" value="30" min="5" max="500">
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>📊 Results History</h2>
         </div>
-        <div class="control-group">
-            <label>Seed</label>
-            <input type="text" id="seed" value="emergence42">
-        </div>
-        <div class="control-group">
-            <label>Red Prob</label>
-            <input type="number" id="redProb" value="0.5" min="0" max="1" step="0.1">
-        </div>
-        <div class="control-group">
-            <label>Duplicates %</label>
-            <input type="number" id="duplicateProb" value="0" min="0" max="100" step="10">
-        </div>
-        <div class="control-group defect">
-            <label>⚠ No-Swap %</label>
-            <input type="number" id="defectNoSwap" value="0" min="0" max="50" step="5">
-        </div>
-        <div class="speed-control">
-            <label>Speed</label>
-            <input type="range" id="speed" min="1" max="200" value="50">
-            <span class="speed-label" id="speedLabel">50</span>
-        </div>
-        <button id="generateBtn">Generate</button>
-        <button id="startBtn">▶ Play</button>
-        <button id="stepBtn">⏭ Step</button>
-        <button id="resetBtn">↺ Reset</button>
-    </div>
-
-    <div class="stats">
-        <div class="stat-item">
-            <div class="stat-value" id="iterationCount">0</div>
-            <div class="stat-label">Iterations</div>
-        </div>
-        <div class="stat-item">
-            <div class="stat-value" id="swapCount">0</div>
-            <div class="stat-label">Swaps</div>
-        </div>
-        <div class="stat-item">
-            <div class="stat-value" id="sortedness">0%</div>
-            <div class="stat-label">Sorted</div>
-        </div>
-        <div class="stat-item">
-            <div class="stat-value" id="colorSeparation">-</div>
-            <div class="stat-label">Color Sep</div>
-        </div>
-        <div class="stat-item">
-            <div class="stat-value" id="stabilityScore">-</div>
-            <div class="stat-label">Stability</div>
-        </div>
-        <div class="stat-item warning" id="defectStat" style="display: none;">
-            <div class="stat-value" id="defectCount">0</div>
-            <div class="stat-label">Defects</div>
-        </div>
-    </div>
-
-    <div class="array-container">
-        <canvas id="arrayCanvas" width="1200" height="200"></canvas>
-        <div class="legend">
-            <div class="legend-item">
-                <div class="legend-color" style="background: linear-gradient(to top, #ff4466, #ff6688)"></div>
-                <span>Red</span>
-            </div>
-            <div class="legend-item">
-                <div class="legend-color" style="background: linear-gradient(to top, #00ff88, #44ffaa)"></div>
-                <span>Green</span>
-            </div>
-        </div>
-    </div>
-
-    <div class="charts-grid">
-        <div class="chart-container">
-            <h3>Sortedness Over Time</h3>
-            <div class="chart-wrapper" id="sortednessChart"></div>
-        </div>
-        <div class="chart-container">
-            <h3>Color Position Over Time</h3>
-            <div class="chart-wrapper" id="colorPositionChart"></div>
-        </div>
-        <div class="chart-container">
-            <h3>Value vs Color (after sort)</h3>
-            <div class="chart-wrapper" id="correlationChart"></div>
-        </div>
-        <div class="chart-container">
-            <h3>Swaps by Color Pair</h3>
-            <div class="chart-wrapper" id="swapRateChart"></div>
-        </div>
-        <div class="chart-container">
-            <h3>Color Clustering Over Time</h3>
-            <div class="chart-wrapper" id="clusteringChart"></div>
-        </div>
-        <div class="chart-container">
-            <h3>Stability Over Time</h3>
-            <div class="chart-wrapper" id="stabilityChart"></div>
+        <div class="session-list" id="sessionList">
+            <div class="session-empty">No results yet.<br>Click Generate to create one.</div>
         </div>
     </div>
     
-    <div class="analysis-panel">
-        <h3>🔬 Analysis</h3>
-        <div id="analysisText"></div>
+    <!-- Main content -->
+    <div class="main-content">
+        <h1>🫧 Bubble Sort Visualizer</h1>
+        
+        <div class="control-panels">
+            <!-- Generation controls -->
+            <div class="control-panel generation-panel">
+                <h3>⚙️ Data Generation</h3>
+                <div class="controls-row">
+                    <div class="control-group">
+                        <label>Array Size</label>
+                        <input type="number" id="arraySize" value="30" min="5" max="5000">
+                    </div>
+                    <div class="control-group">
+                        <label>Seed</label>
+                        <input type="text" id="seed" value="emergence" style="width: 110px;">
+                    </div>
+                    <div class="control-group">
+                        <label>Red Prob</label>
+                        <input type="number" id="redProb" value="0.5" min="0" max="1" step="0.1" style="width: 70px;">
+                    </div>
+                    <div class="control-group">
+                        <label>Dupes %</label>
+                        <input type="number" id="duplicateProb" value="0" min="0" max="100" step="10" style="width: 60px;">
+                    </div>
+                    <div class="control-group defect">
+                        <label>⚠ Skip %</label>
+                        <input type="number" id="defectNoSwap" value="0" min="0" max="50" step="5" style="width: 60px;">
+                    </div>
+                    <button id="generateBtn">Generate</button>
+                </div>
+            </div>
+            
+            <!-- Playback controls -->
+            <div class="control-panel playback-panel">
+                <h3>▶️ Playback</h3>
+                <div class="controls-row">
+                    <button id="startBtn">▶ Play</button>
+                    <button id="stepBtn">⏭</button>
+                    <button id="resetBtn">↺</button>
+                    <div class="speed-control">
+                        <input type="range" id="speed" min="1" max="200" value="50">
+                        <span class="speed-label" id="speedLabel">50</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="visualizationArea">
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="iterationCount">0</div>
+                    <div class="stat-label">Iterations</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="swapCount">0</div>
+                    <div class="stat-label">Swaps</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="sortedness">0%</div>
+                    <div class="stat-label">Sorted</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="colorSeparation">-</div>
+                    <div class="stat-label">Color Sep</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="stabilityScore">-</div>
+                    <div class="stat-label">Stability</div>
+                </div>
+                <div class="stat-item warning" id="defectStat" style="display: none;">
+                    <div class="stat-value" id="defectCount">0</div>
+                    <div class="stat-label">Defects</div>
+                </div>
+            </div>
+
+            <div class="array-container">
+                <canvas id="arrayCanvas" width="1200" height="200"></canvas>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: linear-gradient(to top, #ff4466, #ff6688)"></div>
+                        <span>Red</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: linear-gradient(to top, #00ff88, #44ffaa)"></div>
+                        <span>Green</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="charts-grid">
+                <div class="chart-container">
+                    <h3>Sortedness Over Time</h3>
+                    <div class="chart-wrapper" id="sortednessChart"></div>
+                </div>
+                <div class="chart-container">
+                    <h3>Color Position Over Time</h3>
+                    <div class="chart-wrapper" id="colorPositionChart"></div>
+                </div>
+                <div class="chart-container">
+                    <h3>Value vs Color (after sort)</h3>
+                    <div class="chart-wrapper" id="correlationChart"></div>
+                </div>
+                <div class="chart-container">
+                    <h3>Swaps by Color Pair</h3>
+                    <div class="chart-wrapper" id="swapRateChart"></div>
+                </div>
+                <div class="chart-container">
+                    <h3>Color Clustering Over Time</h3>
+                    <div class="chart-wrapper" id="clusteringChart"></div>
+                </div>
+                <div class="chart-container">
+                    <h3>Stability Over Time</h3>
+                    <div class="chart-wrapper" id="stabilityChart"></div>
+                </div>
+            </div>
+            
+            <div class="analysis-panel">
+                <h3>🔬 Analysis</h3>
+                <div id="analysisText"></div>
+            </div>
+        </div>
     </div>
 
     <script type="module" src="app.js"></script>

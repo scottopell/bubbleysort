@@ -99,6 +99,119 @@ let stabilityViolations = 0;
 // Charts
 let charts = {};
 
+// ============================================
+// SESSION MANAGEMENT
+// ============================================
+let sessions = [];  // Array of all saved sessions
+let currentSessionId = null;  // Currently active session
+
+// Session structure:
+// {
+//   id: number (timestamp),
+//   params: { size, seed, redProb, duplicateProb, defectNoSwap },
+//   sortResult: object (from WASM),
+//   originalArray: array,
+//   totalIterations: number,
+//   totalSwaps: number
+// }
+
+function createSession(params, sortRes, origArray) {
+    return {
+        id: Date.now(),
+        params: { ...params },
+        sortResult: sortRes,
+        originalArray: origArray.map(item => ({ ...item })),
+        totalIterations: sortRes.iterations.length,
+        totalSwaps: sortRes.total_swaps
+    };
+}
+
+function saveSession(session) {
+    sessions.unshift(session);  // Add to front
+    if (sessions.length > 20) {
+        sessions.pop();  // Keep max 20 sessions
+    }
+    renderSessionList();
+}
+
+function switchToSession(sessionId) {
+    const session = sessions.find(s => s.id === sessionId);
+    if (!session) return;
+    
+    currentSessionId = sessionId;
+    
+    // Restore session state
+    sortResult = session.sortResult;
+    originalArray = session.originalArray.map(item => ({ ...item }));
+    array = originalArray.map(item => ({ ...item }));
+    
+    // Reset playback state
+    resetPlaybackState();
+    
+    // Update input fields to match session params
+    arraySizeInput.value = session.params.size;
+    seedInput.value = session.params.seed;
+    redProbInput.value = session.params.redProb;
+    duplicateProbInput.value = session.params.duplicateProb;
+    defectNoSwap.value = session.params.defectNoSwap;
+    
+    // Update display
+    startBtn.textContent = '▶ Play';
+    setPlaybackButtonsEnabled(true);
+    renderArray();
+    updateStats();
+    recordHistory();
+    updateCharts();
+    renderSessionList();
+}
+
+function renderSessionList() {
+    const container = document.getElementById('sessionList');
+    if (!container) return;
+    
+    if (sessions.length === 0) {
+        container.innerHTML = '<div class="session-empty">No results yet.<br>Click Generate to create one.</div>';
+        return;
+    }
+    
+    container.innerHTML = sessions.map(session => {
+        const isActive = session.id === currentSessionId;
+        const p = session.params;
+        return `
+            <div class="session-item ${isActive ? 'active' : ''}" data-id="${session.id}">
+                <div class="session-seed">${escapeHtml(p.seed)}</div>
+                <div class="session-params">
+                    <span>n=${p.size}</span>
+                    <span>r=${p.redProb}</span>
+                    ${p.duplicateProb > 0 ? `<span>dup=${p.duplicateProb}%</span>` : ''}
+                    ${p.defectNoSwap > 0 ? `<span class="warning">skip=${p.defectNoSwap}%</span>` : ''}
+                </div>
+                <div class="session-result">
+                    ${session.totalIterations} iters · ${formatNumber(session.totalSwaps)} swaps
+                </div>
+            </div>
+        `;
+    }).join('');
+    
+    // Add click handlers
+    container.querySelectorAll('.session-item').forEach(el => {
+        el.addEventListener('click', () => {
+            const id = parseInt(el.dataset.id);
+            switchToSession(id);
+        });
+    });
+}
+
+function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function formatNumber(n) {
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+    return n.toString();
+}
+
 // DOM elements
 const arrayCanvas = document.getElementById('arrayCanvas');
 const generateBtn = document.getElementById('generateBtn');
@@ -318,7 +431,9 @@ async function generateArray() {
     const size = parseInt(arraySizeInput.value);
     const seedStr = seedInput.value || 'default';
     const redProb = parseFloat(redProbInput.value);
-    const duplicateProb = parseInt(duplicateProbInput?.value || 0) / 100;
+    const duplicateProbValue = parseInt(duplicateProbInput?.value || 0);
+    const defectNoSwapValue = parseInt(defectNoSwap?.value || 0);
+    const duplicateProb = duplicateProbValue / 100;
     
     const rng = mulberry32(hashSeed(seedStr));
     
@@ -351,6 +466,7 @@ async function generateArray() {
     
     originalArray = array.map(item => ({ ...item }));
     resetPlaybackState();
+    sortResult = null;
     renderArray();
     updateStats();
     recordHistory();
@@ -365,6 +481,18 @@ async function generateArray() {
     await new Promise(resolve => setTimeout(resolve, 10));
     
     await runWasmSort();
+    
+    // Create and save session
+    const sessionParams = {
+        size,
+        seed: seedStr,
+        redProb,
+        duplicateProb: duplicateProbValue,
+        defectNoSwap: defectNoSwapValue
+    };
+    const session = createSession(sessionParams, sortResult, originalArray);
+    saveSession(session);
+    currentSessionId = session.id;
     
     generateBtn.textContent = 'Generate';
     generateBtn.disabled = false;
