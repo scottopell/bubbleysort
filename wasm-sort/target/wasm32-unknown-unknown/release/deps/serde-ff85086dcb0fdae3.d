@@ -1,0 +1,14 @@
+/home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/deps/serde-ff85086dcb0fdae3.d: /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/build/serde-25d0490e6c1c3000/out/private.rs
+
+/home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/deps/libserde-ff85086dcb0fdae3.rlib: /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/build/serde-25d0490e6c1c3000/out/private.rs
+
+/home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/deps/libserde-ff85086dcb0fdae3.rmeta: /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs /home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs /home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/build/serde-25d0490e6c1c3000/out/private.rs
+
+/home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/lib.rs:
+/home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/integer128.rs:
+/home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/mod.rs:
+/home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/de.rs:
+/home/exedev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.228/src/private/ser.rs:
+/home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/build/serde-25d0490e6c1c3000/out/private.rs:
+
+# env-dep:OUT_DIR=/home/exedev/bubble-sort-visualizer/wasm-sort/target/wasm32-unknown-unknown/release/build/serde-25d0490e6c1c3000/out

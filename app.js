@@ -1,3 +1,13 @@
+// Import WASM module
+import init, { generate_array as wasm_generate_array, run_sort as wasm_run_sort } from './bubble_sort_wasm.js';
+
+// WASM initialization
+let wasmReady = false;
+init().then(() => {
+    wasmReady = true;
+    console.log('WASM module loaded');
+});
+
 // Seeded random number generator (mulberry32)
 function mulberry32(seed) {
     return function() {
@@ -697,6 +707,60 @@ function animate() {
     }
 }
 
+// Run instant sort via WASM
+function runInstantSort() {
+    if (!wasmReady) {
+        console.warn('WASM not ready, falling back to JS');
+        return false;
+    }
+    
+    const noSwapProb = parseInt(defectNoSwap?.value || 0) / 100;
+    
+    // Convert array to format WASM expects
+    const wasmArray = array.map(item => ({
+        value: item.value,
+        color: item.color,
+        original_index: item.originalIndex
+    }));
+    
+    const result = wasm_run_sort(wasmArray, noSwapProb);
+    
+    // Update array from result
+    array = result.array.map((item, idx) => ({
+        value: item.value,
+        color: item.color,
+        id: idx,
+        originalIndex: item.original_index
+    }));
+    
+    // Update history from iterations
+    result.iterations.forEach((iter, i) => {
+        iteration = iter.iteration;
+        
+        history.iterations.push(iter.iteration);
+        history.sortedness.push(iter.metrics.sortedness);
+        history.redAvgPos.push(iter.metrics.red_avg_pos);
+        history.greenAvgPos.push(iter.metrics.green_avg_pos);
+        history.clustering.push(iter.metrics.clustering);
+        history.stability.push(iter.metrics.stability);
+        history.separation.push(iter.metrics.separation);
+        history.swapsRR.push(iter.swaps_rr);
+        history.swapsGG.push(iter.swaps_gg);
+        history.swapsRG.push(iter.swaps_rg);
+        history.defects.push(iter.defects_this_iter);
+    });
+    
+    swapCount = result.total_swaps;
+    defectCount = result.total_defects;
+    stabilityViolations = 0; // WASM handles this internally
+    
+    renderArray();
+    updateStats();
+    updateCharts();
+    
+    return true;
+}
+
 // Start/pause
 function toggleSort() {
     if (isRunning) {
@@ -707,9 +771,25 @@ function toggleSort() {
             // Already sorted, reset first
             resetToOriginal();
         }
-        isRunning = true;
-        startBtn.textContent = '⏸ Pause';
-        animate();
+        
+        const speed = parseInt(speedInput.value);
+        
+        // Use WASM for instant mode (speed >= 150)
+        if (speed >= 150 && wasmReady) {
+            startBtn.textContent = '⏳ Running...';
+            startBtn.disabled = true;
+            
+            // Use setTimeout to allow UI to update
+            setTimeout(() => {
+                runInstantSort();
+                startBtn.textContent = '▶ Start Sort';
+                startBtn.disabled = false;
+            }, 10);
+        } else {
+            isRunning = true;
+            startBtn.textContent = '⏸ Pause';
+            animate();
+        }
     }
 }
 
