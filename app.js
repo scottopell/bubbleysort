@@ -130,36 +130,6 @@ function initCharts() {
         options: chartOptions
     });
 
-    charts.redDist = new Chart(document.getElementById('redDistChart'), {
-        type: 'bar',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'Red Count',
-                data: [],
-                backgroundColor: 'rgba(255, 68, 102, 0.7)',
-                borderColor: '#ff4466',
-                borderWidth: 1
-            }]
-        },
-        options: chartOptions
-    });
-
-    charts.greenDist = new Chart(document.getElementById('greenDistChart'), {
-        type: 'bar',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'Green Count',
-                data: [],
-                backgroundColor: 'rgba(0, 255, 136, 0.7)',
-                borderColor: '#00ff88',
-                borderWidth: 1
-            }]
-        },
-        options: chartOptions
-    });
-
     charts.clustering = new Chart(document.getElementById('clusteringChart'), {
         type: 'line',
         data: {
@@ -226,67 +196,22 @@ function initCharts() {
         }
     });
 
-    charts.separation = new Chart(document.getElementById('separationChart'), {
-        type: 'line',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'Color Separation (|RedAvg - GreenAvg|)',
-                data: [],
-                borderColor: '#e066ff',
-                backgroundColor: 'rgba(224, 102, 255, 0.1)',
-                fill: true,
-                tension: 0.1
-            }]
-        },
-        options: chartOptions
-    });
-
     charts.stability = new Chart(document.getElementById('stabilityChart'), {
         type: 'line',
         data: {
             labels: [],
             datasets: [
                 {
-                    label: 'Stability Score',
+                    label: 'Stability',
                     data: [],
                     borderColor: '#00ffff',
                     backgroundColor: 'rgba(0, 255, 255, 0.1)',
                     fill: true,
-                    tension: 0.1,
-                    yAxisID: 'y'
-                },
-                {
-                    label: 'Defects Triggered',
-                    data: [],
-                    borderColor: '#ff4466',
-                    tension: 0.1,
-                    yAxisID: 'y1'
+                    tension: 0.1
                 }
             ]
         },
-        options: {
-            ...chartOptions,
-            scales: {
-                x: { grid: { color: '#333' }, ticks: { color: '#888' } },
-                y: {
-                    type: 'linear',
-                    display: true,
-                    position: 'left',
-                    grid: { color: '#333' },
-                    ticks: { color: '#888' },
-                    title: { display: true, text: 'Stability', color: '#00ffff' }
-                },
-                y1: {
-                    type: 'linear',
-                    display: true,
-                    position: 'right',
-                    grid: { drawOnChartArea: false },
-                    ticks: { color: '#ff4466' },
-                    title: { display: true, text: 'Defects', color: '#ff4466' }
-                }
-            }
-        }
+        options: chartOptions
     });
 }
 
@@ -550,16 +475,21 @@ function updateStats() {
     document.getElementById('swapCount').textContent = swapCount;
     document.getElementById('sortedness').textContent = calculateSortedness(array) + '%';
     
-    const redAvg = calculateAvgPosition(array, 'red');
-    const greenAvg = calculateAvgPosition(array, 'green');
-    
-    document.getElementById('redAvgPos').textContent = redAvg !== null ? redAvg.toFixed(1) : '-';
-    document.getElementById('greenAvgPos').textContent = greenAvg !== null ? greenAvg.toFixed(1) : '-';
-    document.getElementById('colorClustering').textContent = calculateClustering(array).toFixed(2);
+    const separation = calculateSeparation(array);
+    document.getElementById('colorSeparation').textContent = separation.toFixed(1);
     
     const stability = calculateStability(array);
     document.getElementById('stabilityScore').textContent = (stability * 100).toFixed(0) + '%';
-    document.getElementById('defectCount').textContent = defectCount;
+    
+    // Show/hide defect stat based on whether defects are enabled
+    const defectStat = document.getElementById('defectStat');
+    const noSwapProb = parseInt(defectNoSwap?.value || 0);
+    if (noSwapProb > 0 || defectCount > 0) {
+        defectStat.style.display = 'block';
+        document.getElementById('defectCount').textContent = defectCount;
+    } else {
+        defectStat.style.display = 'none';
+    }
 }
 
 // Record history
@@ -590,24 +520,6 @@ function updateCharts() {
     charts.colorPosition.data.datasets[1].data = history.greenAvgPos;
     charts.colorPosition.update('none');
 
-    // Distribution charts
-    const positions = array.map((_, i) => i);
-    const redDist = new Array(array.length).fill(0);
-    const greenDist = new Array(array.length).fill(0);
-    
-    array.forEach((item, idx) => {
-        if (item.color === 'red') redDist[idx]++;
-        else greenDist[idx]++;
-    });
-
-    charts.redDist.data.labels = positions.map(i => i.toString());
-    charts.redDist.data.datasets[0].data = redDist;
-    charts.redDist.update('none');
-
-    charts.greenDist.data.labels = positions.map(i => i.toString());
-    charts.greenDist.data.datasets[0].data = greenDist;
-    charts.greenDist.update('none');
-
     // Clustering chart
     charts.clustering.data.labels = history.iterations;
     charts.clustering.data.datasets[0].data = history.clustering;
@@ -632,15 +544,9 @@ function updateCharts() {
     charts.correlation.data.datasets[1].data = greenData;
     charts.correlation.update('none');
 
-    // Separation chart
-    charts.separation.data.labels = history.iterations;
-    charts.separation.data.datasets[0].data = history.separation;
-    charts.separation.update('none');
-
     // Stability chart
     charts.stability.data.labels = history.iterations;
     charts.stability.data.datasets[0].data = history.stability;
-    charts.stability.data.datasets[1].data = history.defects;
     charts.stability.update('none');
 
     // Update analysis
@@ -861,68 +767,44 @@ function updateAnalysis() {
     const initialSep = history.separation.length > 0 ? history.separation[0] : 0;
     
     const totalSwaps = swapCount;
-    const totalRR = history.swapsRR.reduce((a, b) => a + b, 0);
-    const totalGG = history.swapsGG.reduce((a, b) => a + b, 0);
-    const totalRG = history.swapsRG.reduce((a, b) => a + b, 0);
-    
-    const initialClustering = history.clustering.length > 0 ? history.clustering[0] : 0;
-    const finalClustering = history.clustering.length > 0 ? history.clustering[history.clustering.length - 1] : 0;
     const finalStability = history.stability.length > 0 ? history.stability[history.stability.length - 1] : 1;
+    const sortedPct = calculateSortedness(array);
+    
+    // Correlation insight
+    let correlationText = '';
+    if (Math.abs(correlation) > 0.15) {
+        const direction = correlation > 0 ? 'positive' : 'negative';
+        const movement = correlation > 0 
+            ? 'green migrates right (higher), red migrates left (lower)'
+            : 'red migrates right (higher), green migrates left (lower)';
+        correlationText = `<span class="highlight">${direction}</span> correlation (${correlation.toFixed(2)}): ${movement}`;
+    } else {
+        correlationText = `<span class="highlight">weak</span> correlation (${correlation.toFixed(2)}): colors distributed randomly across values`;
+    }
+    
+    // Separation change
+    const sepChange = currentSep - initialSep;
+    const sepText = sepChange > 0.5 ? `increased by ${sepChange.toFixed(1)}` 
+                  : sepChange < -0.5 ? `decreased by ${Math.abs(sepChange).toFixed(1)}`
+                  : 'relatively stable';
     
     let analysis = `
-        <p><strong>Initial Conditions:</strong></p>
-        <ul>
-            <li>Red count: ${redValues.length}, Green count: ${greenValues.length}</li>
-            <li>Red avg value: ${redAvgValue.toFixed(1)}, Green avg value: ${greenAvgValue.toFixed(1)}</li>
-            <li>Value-Color correlation in original array: <strong>${correlation.toFixed(3)}</strong> 
-                ${correlation > 0.2 ? '(positive: green tends to be higher)' : 
-                  correlation < -0.2 ? '(negative: red tends to be higher)' : '(weak/no correlation)'}</li>
-        </ul>
-        
-        <p><strong>Emergent Behavior Observed:</strong></p>
-        <ul>
-            <li>Color separation changed from ${initialSep.toFixed(2)} to ${currentSep.toFixed(2)} 
-                (${currentSep > initialSep ? '↑ increased' : currentSep < initialSep ? '↓ decreased' : 'unchanged'})</li>
-            <li>Color clustering changed from ${(initialClustering * 100).toFixed(0)}% to ${(finalClustering * 100).toFixed(0)}% 
-                (${finalClustering > initialClustering ? '↑ more clustered' : '↓ less clustered'})</li>
-        </ul>
-        
-        <p><strong>Swap Analysis:</strong></p>
-        <ul>
-            <li>Total swaps: ${totalSwaps}</li>
-            <li>Red-Red swaps: ${totalRR} (${totalSwaps > 0 ? (totalRR/totalSwaps*100).toFixed(1) : 0}%)</li>
-            <li>Green-Green swaps: ${totalGG} (${totalSwaps > 0 ? (totalGG/totalSwaps*100).toFixed(1) : 0}%)</li>
-            <li>Red-Green swaps: ${totalRG} (${totalSwaps > 0 ? (totalRG/totalSwaps*100).toFixed(1) : 0}%)</li>
-        </ul>
-        
-        <p><strong>Key Insight:</strong> 
-        ${Math.abs(correlation) > 0.15 ? 
-            `The random seed created a ${correlation > 0 ? 'positive' : 'negative'} correlation between value and color. 
-             As bubble sort orders by value, this causes systematic color separation - 
-             ${correlation > 0 ? 'green numbers migrate right (higher values), red migrate left (lower values)' : 
-                                'red numbers migrate right (higher values), green migrate left (lower values)'}.` :
-            `This seed created nearly random color-value assignment. 
-             Color positions fluctuate without strong directional trend.`
-        }</p>
-        
-        <p><strong>Stability Analysis (Duplicates):</strong></p>
-        <ul>
-            <li>Final stability score: ${(finalStability * 100).toFixed(0)}% 
-                ${finalStability < 1 ? '(⚠️ unstable - duplicates changed relative order)' : '(✅ stable)'}</li>
-            <li>Stability violations: ${stabilityViolations} pairs of equal elements swapped order</li>
-            <li><em>Note: Bubble sort IS stable when implemented correctly. Violations indicate either 
-                defects were injected, or this is an edge case in the tracking.</em></li>
-        </ul>
-        
-        ${defectCount > 0 ? `
-        <p><strong>⚠️ Defect Impact:</strong></p>
-        <ul>
-            <li>Total defects triggered: ${defectCount}</li>
-            <li>Final sortedness: ${calculateSortedness(array)}% 
-                ${calculateSortedness(array) < 100 ? '(defects prevented complete sorting!)' : ''}</li>
-        </ul>
-        ` : ''}
+        <p><strong>Color-Value Correlation:</strong> ${correlationText}</p>
+        <p><strong>Color Separation:</strong> ${sepText} (${initialSep.toFixed(1)} → ${currentSep.toFixed(1)})</p>
+        <p><strong>Stats:</strong> ${redValues.length} red (avg ${redAvgValue.toFixed(0)}), ${greenValues.length} green (avg ${greenAvgValue.toFixed(0)}), ${totalSwaps} swaps</p>
     `;
+    
+    if (finalStability < 1) {
+        analysis += `<p class="warning"><strong>Stability:</strong> ${(finalStability * 100).toFixed(0)}% — ${stabilityViolations} duplicate pairs changed order</p>`;
+    }
+    
+    if (defectCount > 0) {
+        analysis += `<p class="warning"><strong>Defects:</strong> ${defectCount} skipped swaps${sortedPct < 100 ? ' — sort incomplete!' : ' — still reached 100% sorted'}</p>`;
+    }
+    
+    if (sortedPct === 100 && defectCount === 0 && finalStability === 1) {
+        analysis += `<p class="success">✓ Sort complete, stable, no defects</p>`;
+    }
     
     analysisDiv.innerHTML = analysis;
 }
