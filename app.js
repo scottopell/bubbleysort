@@ -859,8 +859,12 @@ function applyIteration(iterIndex) {
 }
 
 // Apply final sorted state
+// Apply final sorted state (used for instant mode)
 function applyFinalState() {
     if (!sortResult) return;
+    
+    // Only apply if we haven't already played through
+    const lastIterIndex = sortResult.iterations.length - 1;
     
     // Update array to final sorted state
     array = sortResult.array.map((item, idx) => ({
@@ -870,14 +874,26 @@ function applyFinalState() {
         originalIndex: item.original_index
     }));
     
-    // Apply all iterations to history
-    sortResult.iterations.forEach((iter, i) => {
-        applyIteration(i);
-    });
+    // Only add history entries that haven't been added yet
+    for (let i = history.iterations.length; i <= lastIterIndex; i++) {
+        const iter = sortResult.iterations[i];
+        history.iterations.push(iter.iteration);
+        history.sortedness.push(iter.metrics.sortedness);
+        history.redAvgPos.push(iter.metrics.red_avg_pos);
+        history.greenAvgPos.push(iter.metrics.green_avg_pos);
+        history.clustering.push(iter.metrics.clustering);
+        history.stability.push(iter.metrics.stability);
+        history.separation.push(iter.metrics.separation);
+        history.swapsRR.push(iter.swaps_rr);
+        history.swapsGG.push(iter.swaps_gg);
+        history.swapsRG.push(iter.swaps_rg);
+        history.defects.push(iter.defects_this_iter);
+    }
     
     swapCount = sortResult.total_swaps;
     defectCount = sortResult.total_defects;
     iteration = sortResult.iterations.length;
+    playbackIndex = lastIterIndex;
 }
 
 // Playback animation loop
@@ -913,10 +929,6 @@ function playbackStep() {
     
     // Check if done
     if (playbackIndex >= sortResult.iterations.length - 1) {
-        applyFinalState();
-        renderArray();
-        updateStats();
-        updateCharts();
         stopPlayback();
         return;
     }
@@ -979,18 +991,10 @@ function stepSort() {
     
     stopPlayback();
     
-    // Advance one iteration
+    // Advance one iteration if not at end
     if (playbackIndex < sortResult.iterations.length - 1) {
         playbackIndex++;
         applyIteration(playbackIndex);
-        renderArray();
-        updateStats();
-        updateCharts();
-    }
-    
-    // If we reached the end, apply final state
-    if (playbackIndex >= sortResult.iterations.length - 1) {
-        applyFinalState();
         renderArray();
         updateStats();
         updateCharts();
