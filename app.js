@@ -66,10 +66,7 @@ const seedInput = document.getElementById('seed');
 const redProbInput = document.getElementById('redProb');
 const speedInput = document.getElementById('speed');
 const duplicateProbInput = document.getElementById('duplicateProb');
-const defectSkipCompare = document.getElementById('defectSkipCompare');
-const defectWrongSwap = document.getElementById('defectWrongSwap');
 const defectNoSwap = document.getElementById('defectNoSwap');
-const defectRandomSwap = document.getElementById('defectRandomSwap');
 
 // Initialize charts
 function initCharts() {
@@ -651,44 +648,40 @@ function updateCharts() {
 }
 
 // Bubble sort generator with defect injection
+// Key insight: separate "needsSwap" (correctness check) from "didSwap" (actual action)
+// Early termination only when needsSwap is false (array is truly sorted)
+// 
+// With defects, we keep iterating until a full pass finds NO out-of-order pairs.
+// This guarantees correctness at the cost of potentially more iterations.
 function* bubbleSortGenerator() {
     const n = array.length;
     const rng = mulberry32(Date.now()); // Random for defect injection
     
-    const skipProb = parseInt(defectSkipCompare?.value || 0) / 100;
-    const wrongSwapProb = parseInt(defectWrongSwap?.value || 0) / 100;
     const noSwapProb = parseInt(defectNoSwap?.value || 0) / 100;
-    const randomSwapProb = parseInt(defectRandomSwap?.value || 0) / 100;
     
-    for (let i = 0; i < n - 1; i++) {
-        let swapped = false;
+    while (true) {
+        let needsSwap = false;  // Tracks if any pair was out of order
         currentSwaps = { RR: 0, GG: 0, RG: 0 };
         
-        for (let j = 0; j < n - i - 1; j++) {
-            // DEFECT: Skip comparison entirely
-            if (rng() < skipProb) {
-                defectCount++;
-                continue;
-            }
-            
+        // Scan ALL adjacent pairs every pass
+        for (let j = 0; j < n - 1; j++) {
             // Yield for comparison visualization
             yield { type: 'compare', indices: [j, j + 1] };
             
-            let shouldSwap = array[j].value > array[j + 1].value;
-            
-            // DEFECT: Swap when we shouldn't
-            if (!shouldSwap && rng() < wrongSwapProb) {
-                shouldSwap = true;
-                defectCount++;
-            }
-            
-            // DEFECT: Don't swap when we should
-            if (shouldSwap && rng() < noSwapProb) {
-                shouldSwap = false;
-                defectCount++;
-            }
+            // Check if swap is needed (independent of whether we'll actually do it)
+            const shouldSwap = array[j].value > array[j + 1].value;
             
             if (shouldSwap) {
+                needsSwap = true;  // Array is not yet sorted
+                
+                // DEFECT: Don't swap when we should (but we still know we needed to)
+                const defectTriggered = rng() < noSwapProb;
+                if (defectTriggered) {
+                    defectCount++;
+                    // Skip the actual swap, but needsSwap is already true
+                    continue;
+                }
+                
                 // Track swap by color
                 const color1 = array[j].color;
                 const color2 = array[j + 1].color;
@@ -696,23 +689,11 @@ function* bubbleSortGenerator() {
                 else if (color1 === 'green' && color2 === 'green') currentSwaps.GG++;
                 else currentSwaps.RG++;
                 
-                // Swap
+                // Perform the swap
                 [array[j], array[j + 1]] = [array[j + 1], array[j]];
                 swapCount++;
-                swapped = true;
                 
                 yield { type: 'swap', indices: [j, j + 1] };
-            }
-            
-            // DEFECT: Random swap with another element
-            if (rng() < randomSwapProb) {
-                const randomIdx = Math.floor(rng() * n);
-                if (randomIdx !== j) {
-                    [array[j], array[randomIdx]] = [array[randomIdx], array[j]];
-                    defectCount++;
-                    swapCount++;
-                    yield { type: 'swap', indices: [j, randomIdx] };
-                }
             }
         }
         
@@ -721,7 +702,11 @@ function* bubbleSortGenerator() {
         recordHistory();
         yield { type: 'iteration' };
         
-        if (!swapped) break;
+        // ONLY terminate when a full pass finds NO out-of-order pairs
+        // This is the correctness guarantee: array is truly sorted
+        if (!needsSwap) {
+            break;
+        }
     }
     
     yield { type: 'done' };
