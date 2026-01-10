@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bubble Sort Visualizer</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="uPlot.min.css">
+    <script src="uPlot.min.js"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -175,6 +176,16 @@
             height: 180px;
             position: relative;
         }
+        .chart-wrapper .uplot {
+            width: 100% !important;
+        }
+        .uplot .u-legend {
+            font-size: 11px;
+            padding: 4px 8px;
+        }
+        .uplot .u-legend .u-series td {
+            padding: 2px 4px;
+        }
         
         .analysis-panel {
             background: #16213e;
@@ -283,39 +294,27 @@
     <div class="charts-grid">
         <div class="chart-container">
             <h3>Sortedness Over Time</h3>
-            <div class="chart-wrapper">
-                <canvas id="sortednessChart"></canvas>
-            </div>
+            <div class="chart-wrapper" id="sortednessChart"></div>
         </div>
         <div class="chart-container">
             <h3>Color Position Over Time</h3>
-            <div class="chart-wrapper">
-                <canvas id="colorPositionChart"></canvas>
-            </div>
+            <div class="chart-wrapper" id="colorPositionChart"></div>
         </div>
         <div class="chart-container">
             <h3>Value vs Color (after sort)</h3>
-            <div class="chart-wrapper">
-                <canvas id="correlationChart"></canvas>
-            </div>
+            <div class="chart-wrapper" id="correlationChart"></div>
         </div>
         <div class="chart-container">
             <h3>Swaps by Color Pair</h3>
-            <div class="chart-wrapper">
-                <canvas id="swapRateChart"></canvas>
-            </div>
+            <div class="chart-wrapper" id="swapRateChart"></div>
         </div>
         <div class="chart-container">
             <h3>Color Clustering Over Time</h3>
-            <div class="chart-wrapper">
-                <canvas id="clusteringChart"></canvas>
-            </div>
+            <div class="chart-wrapper" id="clusteringChart"></div>
         </div>
         <div class="chart-container">
             <h3>Stability Over Time</h3>
-            <div class="chart-wrapper">
-                <canvas id="stabilityChart"></canvas>
-            </div>
+            <div class="chart-wrapper" id="stabilityChart"></div>
         </div>
     </div>
     

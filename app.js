@@ -113,150 +113,71 @@ const duplicateProbInput = document.getElementById('duplicateProb');
 const defectNoSwap = document.getElementById('defectNoSwap');
 
 // Initialize charts
-function initCharts() {
-    const chartOptions = {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: { duration: 0 },
-        scales: {
-            x: {
-                grid: { color: '#333' },
-                ticks: { color: '#888' }
-            },
-            y: {
-                grid: { color: '#333' },
-                ticks: { color: '#888' }
-                // No beginAtZero - let it auto-scale
-            }
+// uPlot theme/options
+const uPlotTheme = {
+    width: 350,
+    height: 160,
+    cursor: { show: false },
+    legend: { show: true },
+    scales: {
+        x: { time: false },
+        y: { auto: true }
+    },
+    axes: [
+        {
+            stroke: '#888',
+            grid: { stroke: '#333', width: 1 },
+            ticks: { stroke: '#333' }
         },
-        plugins: {
-            legend: {
-                labels: { color: '#ccc' }
-            }
+        {
+            stroke: '#888',
+            grid: { stroke: '#333', width: 1 },
+            ticks: { stroke: '#333' }
         }
+    ]
+};
+
+function createLineChart(container, seriesConfig) {
+    const el = document.getElementById(container);
+    if (!el) return null;
+    el.innerHTML = '';
+    
+    const opts = {
+        ...uPlotTheme,
+        width: el.offsetWidth || 350,
+        height: 160,
+        series: [
+            { label: 'Iteration' },
+            ...seriesConfig
+        ]
     };
+    
+    return new uPlot(opts, [[0], ...seriesConfig.map(() => [0])], el);
+}
 
-    charts.sortedness = new Chart(document.getElementById('sortednessChart'), {
-        type: 'line',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'Sortedness %',
-                data: [],
-                borderColor: '#00d9ff',
-                backgroundColor: 'rgba(0, 217, 255, 0.1)',
-                fill: true,
-                tension: 0.1
-            }]
-        },
-        options: { ...chartOptions, scales: { ...chartOptions.scales, y: { ...chartOptions.scales.y, min: 0, max: 100 } } }
-    });
-
-    charts.colorPosition = new Chart(document.getElementById('colorPositionChart'), {
-        type: 'line',
-        data: {
-            labels: [],
-            datasets: [
-                {
-                    label: 'Red Avg Position',
-                    data: [],
-                    borderColor: '#ff4466',
-                    tension: 0.1
-                },
-                {
-                    label: 'Green Avg Position',
-                    data: [],
-                    borderColor: '#00ff88',
-                    tension: 0.1
-                }
-            ]
-        },
-        options: chartOptions
-    });
-
-    charts.clustering = new Chart(document.getElementById('clusteringChart'), {
-        type: 'line',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'Clustering Index',
-                data: [],
-                borderColor: '#ffaa00',
-                backgroundColor: 'rgba(255, 170, 0, 0.1)',
-                fill: true,
-                tension: 0.1
-            }]
-        },
-        options: chartOptions
-    });
-
-    charts.swapRate = new Chart(document.getElementById('swapRateChart'), {
-        type: 'bar',
-        data: {
-            labels: ['Red-Red', 'Green-Green', 'Red-Green'],
-            datasets: [{
-                label: 'Total Swaps',
-                data: [0, 0, 0],
-                backgroundColor: ['rgba(255, 68, 102, 0.7)', 'rgba(0, 255, 136, 0.7)', 'rgba(255, 170, 0, 0.7)'],
-                borderColor: ['#ff4466', '#00ff88', '#ffaa00'],
-                borderWidth: 1
-            }]
-        },
-        options: chartOptions
-    });
-
-    charts.correlation = new Chart(document.getElementById('correlationChart'), {
-        type: 'scatter',
-        data: {
-            datasets: [
-                {
-                    label: 'Red Numbers',
-                    data: [],
-                    backgroundColor: 'rgba(255, 68, 102, 0.8)',
-                    pointRadius: 8
-                },
-                {
-                    label: 'Green Numbers',
-                    data: [],
-                    backgroundColor: 'rgba(0, 255, 136, 0.8)',
-                    pointRadius: 8
-                }
-            ]
-        },
-        options: {
-            ...chartOptions,
-            scales: {
-                x: {
-                    title: { display: true, text: 'Position', color: '#888' },
-                    grid: { color: '#333' },
-                    ticks: { color: '#888' }
-                },
-                y: {
-                    title: { display: true, text: 'Value', color: '#888' },
-                    grid: { color: '#333' },
-                    ticks: { color: '#888' }
-                }
-            }
-        }
-    });
-
-    charts.stability = new Chart(document.getElementById('stabilityChart'), {
-        type: 'line',
-        data: {
-            labels: [],
-            datasets: [
-                {
-                    label: 'Stability',
-                    data: [],
-                    borderColor: '#00ffff',
-                    backgroundColor: 'rgba(0, 255, 255, 0.1)',
-                    fill: true,
-                    tension: 0.1
-                }
-            ]
-        },
-        options: chartOptions
-    });
+function initCharts() {
+    charts.sortedness = createLineChart('sortednessChart', [
+        { label: 'Sorted %', stroke: '#00d9ff', width: 2, fill: 'rgba(0,217,255,0.1)' }
+    ]);
+    
+    charts.colorPosition = createLineChart('colorPositionChart', [
+        { label: 'Red Pos', stroke: '#ff4466', width: 2 },
+        { label: 'Green Pos', stroke: '#00ff88', width: 2 }
+    ]);
+    
+    charts.clustering = createLineChart('clusteringChart', [
+        { label: 'Clustering', stroke: '#ffaa00', width: 2, fill: 'rgba(255,170,0,0.1)' }
+    ]);
+    
+    charts.stability = createLineChart('stabilityChart', [
+        { label: 'Stability', stroke: '#00ffff', width: 2, fill: 'rgba(0,255,255,0.1)' }
+    ]);
+    
+    // Swap rate - we'll render with canvas instead of uPlot (bar chart)
+    charts.swapRate = { el: document.getElementById('swapRateChart') };
+    
+    // Correlation scatter - render with canvas
+    charts.correlation = { el: document.getElementById('correlationChart') };
 }
 
 // Calculate sortedness (0-100%)
@@ -594,37 +515,152 @@ function sampleData(data, maxPoints = 200) {
     return data.filter((_, i) => i % step === 0 || i === data.length - 1);
 }
 
-function sampleLabels(labels, maxPoints = 200) {
+function sampleIndices(labels, maxPoints = 200) {
     if (labels.length <= maxPoints) return labels;
     const step = Math.ceil(labels.length / maxPoints);
     return labels.filter((_, i) => i % step === 0 || i === labels.length - 1);
 }
 
+// Draw bar chart using canvas (for swap rate)
+function drawBarChart(el, data, labels, colors) {
+    if (!el) return;
+    
+    // Get or create canvas
+    let canvas = el.querySelector('canvas');
+    if (!canvas) {
+        canvas = document.createElement('canvas');
+        el.appendChild(canvas);
+    }
+    
+    const width = el.offsetWidth || 350;
+    const height = 160;
+    canvas.width = width;
+    canvas.height = height;
+    
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#16213e';
+    ctx.fillRect(0, 0, width, height);
+    
+    const maxVal = Math.max(...data, 1);
+    const barCount = data.length;
+    const padding = 40;
+    const barWidth = (width - padding * 2) / barCount - 10;
+    
+    // Draw bars
+    data.forEach((val, i) => {
+        const barHeight = (val / maxVal) * (height - 60);
+        const x = padding + i * (barWidth + 10);
+        const y = height - 30 - barHeight;
+        
+        ctx.fillStyle = colors[i];
+        ctx.fillRect(x, y, barWidth, barHeight);
+        
+        // Label
+        ctx.fillStyle = '#ccc';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(labels[i], x + barWidth / 2, height - 10);
+        ctx.fillText(val.toString(), x + barWidth / 2, y - 5);
+    });
+}
+
+// Draw scatter chart using canvas (for correlation)
+function drawScatterChart(el, redData, greenData) {
+    if (!el) return;
+    
+    // Get or create canvas
+    let canvas = el.querySelector('canvas');
+    if (!canvas) {
+        canvas = document.createElement('canvas');
+        el.appendChild(canvas);
+    }
+    
+    const width = el.offsetWidth || 350;
+    const height = 160;
+    canvas.width = width;
+    canvas.height = height;
+    
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#16213e';
+    ctx.fillRect(0, 0, width, height);
+    
+    const allPoints = [...redData, ...greenData];
+    if (allPoints.length === 0) return;
+    
+    const maxX = Math.max(...allPoints.map(p => p.x), 1);
+    const maxY = Math.max(...allPoints.map(p => p.y), 1);
+    const padding = 30;
+    
+    // Scale functions
+    const scaleX = x => padding + (x / maxX) * (width - padding * 2);
+    const scaleY = y => height - padding - (y / maxY) * (height - padding * 2);
+    
+    // Draw points
+    const radius = Math.max(2, Math.min(6, 200 / allPoints.length));
+    
+    ctx.fillStyle = 'rgba(255, 68, 102, 0.7)';
+    redData.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(scaleX(p.x), scaleY(p.y), radius, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    
+    ctx.fillStyle = 'rgba(0, 255, 136, 0.7)';
+    greenData.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(scaleX(p.x), scaleY(p.y), radius, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    
+    // Axis labels
+    ctx.fillStyle = '#666';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Position', width / 2, height - 5);
+    
+    ctx.save();
+    ctx.translate(10, height / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Value', 0, 0);
+    ctx.restore();
+}
+
 function updateCharts() {
     const maxPoints = 200; // Limit chart points for performance
     
+    // uPlot uses [xValues, ...ySeriesValues] format
     // Sortedness chart
-    charts.sortedness.data.labels = sampleLabels(history.iterations, maxPoints);
-    charts.sortedness.data.datasets[0].data = sampleData(history.sortedness, maxPoints);
-    charts.sortedness.update('none');
+    if (charts.sortedness && history.iterations.length > 0) {
+        const xs = sampleIndices(history.iterations, maxPoints);
+        const ys = sampleData(history.sortedness, maxPoints);
+        charts.sortedness.setData([xs, ys]);
+    }
 
     // Color position chart
-    charts.colorPosition.data.labels = sampleLabels(history.iterations, maxPoints);
-    charts.colorPosition.data.datasets[0].data = sampleData(history.redAvgPos, maxPoints);
-    charts.colorPosition.data.datasets[1].data = sampleData(history.greenAvgPos, maxPoints);
-    charts.colorPosition.update('none');
+    if (charts.colorPosition && history.iterations.length > 0) {
+        const xs = sampleIndices(history.iterations, maxPoints);
+        const redPos = sampleData(history.redAvgPos, maxPoints).map(v => v ?? 0);
+        const greenPos = sampleData(history.greenAvgPos, maxPoints).map(v => v ?? 0);
+        charts.colorPosition.setData([xs, redPos, greenPos]);
+    }
 
     // Clustering chart
-    charts.clustering.data.labels = sampleLabels(history.iterations, maxPoints);
-    charts.clustering.data.datasets[0].data = sampleData(history.clustering, maxPoints);
-    charts.clustering.update('none');
+    if (charts.clustering && history.iterations.length > 0) {
+        const xs = sampleIndices(history.iterations, maxPoints);
+        const ys = sampleData(history.clustering, maxPoints);
+        charts.clustering.setData([xs, ys]);
+    }
 
-    // Swap rate chart
+    // Swap rate chart (bar chart)
     const totalRR = history.swapsRR.reduce((a, b) => a + b, 0);
     const totalGG = history.swapsGG.reduce((a, b) => a + b, 0);
     const totalRG = history.swapsRG.reduce((a, b) => a + b, 0);
-    charts.swapRate.data.datasets[0].data = [totalRR, totalGG, totalRG];
-    charts.swapRate.update('none');
+    drawBarChart(
+        charts.swapRate?.el,
+        [totalRR, totalGG, totalRG],
+        ['Red-Red', 'Green-Green', 'Red-Green'],
+        ['rgba(255, 68, 102, 0.8)', 'rgba(0, 255, 136, 0.8)', 'rgba(255, 170, 0, 0.8)']
+    );
 
     // Correlation chart (scatter of current array) - sample for large arrays
     const sampleStep = array.length > 500 ? Math.ceil(array.length / 500) : 1;
@@ -636,14 +672,14 @@ function updateCharts() {
         if (item.color === 'red') redData.push(point);
         else greenData.push(point);
     });
-    charts.correlation.data.datasets[0].data = redData;
-    charts.correlation.data.datasets[1].data = greenData;
-    charts.correlation.update('none');
+    drawScatterChart(charts.correlation?.el, redData, greenData);
 
     // Stability chart
-    charts.stability.data.labels = sampleLabels(history.iterations, maxPoints);
-    charts.stability.data.datasets[0].data = sampleData(history.stability, maxPoints);
-    charts.stability.update('none');
+    if (charts.stability && history.iterations.length > 0) {
+        const xs = sampleIndices(history.iterations, maxPoints);
+        const ys = sampleData(history.stability, maxPoints);
+        charts.stability.setData([xs, ys]);
+    }
 
     // Update analysis
     updateAnalysis();
