@@ -59,6 +59,7 @@ pub struct IterationResult {
     pub swaps_gg: usize,
     pub swaps_rg: usize,
     pub metrics: SortMetrics,
+    pub swaps: Vec<(usize, usize)>,  // List of (i, j) swaps performed this iteration
 }
 
 #[derive(Serialize, Deserialize)]
@@ -219,6 +220,7 @@ pub fn run_sort(array_js: JsValue, no_swap_prob: f64) -> JsValue {
         let mut swaps_rr = 0usize;
         let mut swaps_gg = 0usize;
         let mut swaps_rg = 0usize;
+        let mut swaps: Vec<(usize, usize)> = Vec::new();
         
         for j in 0..(n - 1) {
             if array[j].value > array[j + 1].value {
@@ -242,6 +244,7 @@ pub fn run_sort(array_js: JsValue, no_swap_prob: f64) -> JsValue {
                 }
                 
                 array.swap(j, j + 1);
+                swaps.push((j, j + 1));
                 swaps_this_iter += 1;
             }
         }
@@ -258,6 +261,7 @@ pub fn run_sort(array_js: JsValue, no_swap_prob: f64) -> JsValue {
             swaps_gg,
             swaps_rg,
             metrics: calculate_metrics(&array),
+            swaps,
         });
         
         if !needs_swap {

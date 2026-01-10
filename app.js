@@ -3,10 +3,15 @@ import init, { generate_array as wasm_generate_array, run_sort as wasm_run_sort 
 
 // WASM initialization
 let wasmReady = false;
-init().then(() => {
+let wasmInitPromise = init().then(() => {
     wasmReady = true;
     console.log('WASM module loaded');
 });
+
+// Sort result from WASM (for playback)
+let sortResult = null;
+let playbackIndex = 0;
+let playbackInterval = null;
 
 // Seeded random number generator (mulberry32)
 function mulberry32(seed) {
@@ -36,7 +41,7 @@ let isRunning = false;
 let animationId = null;
 let iteration = 0;
 let swapCount = 0;
-let sortingGenerator = null;
+// Removed: sortingGenerator - now using WASM-based playback
 
 // Metrics history
 let history = {
@@ -422,11 +427,16 @@ function resetState() {
         stability: [],
         defects: []
     };
-    sortingGenerator = null;
+    sortResult = null;
+    playbackIndex = 0;
     startBtn.textContent = '▶ Start Sort';
     if (animationId) {
         cancelAnimationFrame(animationId);
         animationId = null;
+    }
+    if (playbackInterval) {
+        clearTimeout(playbackInterval);
+        playbackInterval = null;
     }
 }
 
@@ -563,155 +573,34 @@ function updateCharts() {
     updateAnalysis();
 }
 
-// Bubble sort generator with defect injection
-// Key insight: separate "needsSwap" (correctness check) from "didSwap" (actual action)
-// Early termination only when needsSwap is false (array is truly sorted)
-// 
-// With defects, we keep iterating until a full pass finds NO out-of-order pairs.
-// This guarantees correctness at the cost of potentially more iterations.
-function* bubbleSortGenerator() {
-    const n = array.length;
-    const rng = mulberry32(Date.now()); // Random for defect injection
-    
-    const noSwapProb = parseInt(defectNoSwap?.value || 0) / 100;
-    
-    while (true) {
-        let needsSwap = false;  // Tracks if any pair was out of order
-        currentSwaps = { RR: 0, GG: 0, RG: 0 };
-        
-        // Scan ALL adjacent pairs every pass
-        for (let j = 0; j < n - 1; j++) {
-            // Yield for comparison visualization
-            yield { type: 'compare', indices: [j, j + 1] };
-            
-            // Check if swap is needed (independent of whether we'll actually do it)
-            const shouldSwap = array[j].value > array[j + 1].value;
-            
-            if (shouldSwap) {
-                needsSwap = true;  // Array is not yet sorted
-                
-                // DEFECT: Don't swap when we should (but we still know we needed to)
-                const defectTriggered = rng() < noSwapProb;
-                if (defectTriggered) {
-                    defectCount++;
-                    // Skip the actual swap, but needsSwap is already true
-                    continue;
-                }
-                
-                // Track swap by color
-                const color1 = array[j].color;
-                const color2 = array[j + 1].color;
-                if (color1 === 'red' && color2 === 'red') currentSwaps.RR++;
-                else if (color1 === 'green' && color2 === 'green') currentSwaps.GG++;
-                else currentSwaps.RG++;
-                
-                // Perform the swap
-                [array[j], array[j + 1]] = [array[j + 1], array[j]];
-                swapCount++;
-                
-                yield { type: 'swap', indices: [j, j + 1] };
-            }
-        }
-        
-        iteration++;
-        stabilityViolations = countColorStabilityIssues(array);
-        recordHistory();
-        yield { type: 'iteration' };
-        
-        // ONLY terminate when a full pass finds NO out-of-order pairs
-        // This is the correctness guarantee: array is truly sorted
-        if (!needsSwap) {
-            break;
-        }
-    }
-    
-    yield { type: 'done' };
+// ============================================
+// WASM-BASED SORT WITH PLAYBACK
+// ============================================
+
+// Get delay based on speed for playback
+function getPlaybackDelay() {
+    const speed = parseInt(speedInput.value);
+    if (speed >= 180) return 0;      // instant - no delay
+    if (speed >= 150) return 1;      // very fast
+    if (speed >= 100) return 10;     // fast  
+    if (speed >= 50) return 50;      // medium
+    return 200;                       // slow
 }
 
-// Get delay based on speed
-function getDelay() {
+// How many iterations to skip per frame at high speeds
+function getIterationsPerFrame() {
     const speed = parseInt(speedInput.value);
-    // Exponential scale: 1=500ms, 50=50ms, 100=1ms, 150=0ms (instant)
-    if (speed >= 150) return 0;
-    if (speed >= 100) return Math.max(1, 10 - (speed - 100) * 0.2);
-    return Math.max(1, 500 * Math.pow(0.96, speed));
-}
-
-// How many steps to batch at high speeds
-function getStepBatch() {
-    const speed = parseInt(speedInput.value);
-    if (speed >= 150) return 1000; // instant
-    if (speed >= 130) return 100;
-    if (speed >= 110) return 20;
+    if (speed >= 180) return Infinity; // all at once
+    if (speed >= 150) return 100;
+    if (speed >= 130) return 20;
     if (speed >= 100) return 5;
     return 1;
 }
 
-// Run animation step
-function runStep() {
-    if (!sortingGenerator) {
-        sortingGenerator = bubbleSortGenerator();
-    }
-    
-    const result = sortingGenerator.next();
-    
-    if (result.done || result.value.type === 'done') {
-        isRunning = false;
-        startBtn.textContent = '▶ Start Sort';
-        renderArray();
-        updateStats();
-        updateCharts();
-        return false;
-    }
-    
-    const { type, indices } = result.value;
-    const speed = parseInt(speedInput.value);
-    const isInstant = speed >= 150;
-    
-    if (type === 'compare') {
-        if (!isInstant) renderArray(indices);
-    } else if (type === 'swap') {
-        if (!isInstant) renderArray([], indices);
-    } else if (type === 'iteration') {
-        // Always update on iteration boundaries, but throttle for instant mode
-        if (!isInstant || iteration % 10 === 0) {
-            updateStats();
-            updateCharts();
-            renderArray();
-        }
-    }
-    
-    return true;
-}
-
-// Animation loop
-function animate() {
-    if (!isRunning) return;
-    
-    const batch = getStepBatch();
-    let shouldContinue = true;
-    
-    for (let i = 0; i < batch && shouldContinue && isRunning; i++) {
-        shouldContinue = runStep();
-    }
-    
-    if (shouldContinue && isRunning) {
-        const delay = getDelay();
-        if (delay === 0) {
-            animationId = requestAnimationFrame(animate);
-        } else {
-            setTimeout(() => {
-                animationId = requestAnimationFrame(animate);
-            }, delay);
-        }
-    }
-}
-
-// Run instant sort via WASM
-function runInstantSort() {
+// Run the sort via WASM and store results for playback
+async function runWasmSort() {
     if (!wasmReady) {
-        console.warn('WASM not ready, falling back to JS');
-        return false;
+        await wasmInitPromise;
     }
     
     const noSwapProb = parseInt(defectNoSwap?.value || 0) / 100;
@@ -723,20 +612,51 @@ function runInstantSort() {
         original_index: item.originalIndex
     }));
     
-    const result = wasm_run_sort(wasmArray, noSwapProb);
+    // Run the sort - this is instant even for large arrays
+    sortResult = wasm_run_sort(wasmArray, noSwapProb);
+    playbackIndex = 0;
     
-    // Update array from result
-    array = result.array.map((item, idx) => ({
-        value: item.value,
-        color: item.color,
-        id: idx,
-        originalIndex: item.original_index
-    }));
+    return sortResult;
+}
+
+// Replay the array state up to a specific iteration by applying swaps
+function replayArrayToIteration(iterIndex) {
+    // Start from original array
+    array = originalArray.map(item => ({ ...item }));
     
-    // Update history from iterations
-    result.iterations.forEach((iter, i) => {
-        iteration = iter.iteration;
-        
+    // Apply all swaps up to and including iterIndex
+    for (let i = 0; i <= iterIndex && i < sortResult.iterations.length; i++) {
+        const iter = sortResult.iterations[i];
+        for (const [a, b] of iter.swaps) {
+            [array[a], array[b]] = [array[b], array[a]];
+        }
+    }
+}
+
+// Apply a specific iteration's state to the display
+function applyIteration(iterIndex) {
+    if (!sortResult || iterIndex >= sortResult.iterations.length) return false;
+    
+    const iter = sortResult.iterations[iterIndex];
+    
+    // Replay array state to this iteration
+    replayArrayToIteration(iterIndex);
+    
+    // Update metrics from this iteration
+    iteration = iter.iteration;
+    
+    // Accumulate swaps and defects up to this point
+    let totalSwaps = 0;
+    let totalDefects = 0;
+    for (let i = 0; i <= iterIndex; i++) {
+        totalSwaps += sortResult.iterations[i].swaps_this_iter;
+        totalDefects += sortResult.iterations[i].defects_this_iter;
+    }
+    swapCount = totalSwaps;
+    defectCount = totalDefects;
+    
+    // Record to history if not already there
+    if (history.iterations.length <= iterIndex) {
         history.iterations.push(iter.iteration);
         history.sortedness.push(iter.metrics.sortedness);
         history.redAvgPos.push(iter.metrics.red_avg_pos);
@@ -748,71 +668,158 @@ function runInstantSort() {
         history.swapsGG.push(iter.swaps_gg);
         history.swapsRG.push(iter.swaps_rg);
         history.defects.push(iter.defects_this_iter);
-    });
-    
-    swapCount = result.total_swaps;
-    defectCount = result.total_defects;
-    stabilityViolations = 0; // WASM handles this internally
-    
-    renderArray();
-    updateStats();
-    updateCharts();
+    }
     
     return true;
 }
 
-// Start/pause
-function toggleSort() {
-    if (isRunning) {
-        isRunning = false;
-        startBtn.textContent = '▶ Start Sort';
+// Apply final sorted state
+function applyFinalState() {
+    if (!sortResult) return;
+    
+    // Update array to final sorted state
+    array = sortResult.array.map((item, idx) => ({
+        value: item.value,
+        color: item.color,
+        id: idx,
+        originalIndex: item.original_index
+    }));
+    
+    // Apply all iterations to history
+    sortResult.iterations.forEach((iter, i) => {
+        applyIteration(i);
+    });
+    
+    swapCount = sortResult.total_swaps;
+    defectCount = sortResult.total_defects;
+    iteration = sortResult.iterations.length;
+}
+
+// Playback animation loop
+function playbackStep() {
+    if (!isRunning || !sortResult) {
+        return;
+    }
+    
+    const itersPerFrame = getIterationsPerFrame();
+    const delay = getPlaybackDelay();
+    
+    if (itersPerFrame === Infinity) {
+        // Instant mode - apply everything at once
+        applyFinalState();
+        renderArray();
+        updateStats();
+        updateCharts();
+        stopPlayback();
+        return;
+    }
+    
+    // Advance by itersPerFrame iterations
+    const targetIndex = Math.min(playbackIndex + itersPerFrame, sortResult.iterations.length - 1);
+    
+    // Apply the target iteration
+    applyIteration(targetIndex);
+    playbackIndex = targetIndex;
+    
+    // Update display
+    renderArray();
+    updateStats();
+    updateCharts();
+    
+    // Check if done
+    if (playbackIndex >= sortResult.iterations.length - 1) {
+        applyFinalState();
+        renderArray();
+        updateStats();
+        updateCharts();
+        stopPlayback();
+        return;
+    }
+    
+    // Schedule next frame
+    if (delay === 0) {
+        animationId = requestAnimationFrame(playbackStep);
     } else {
-        if (calculateSortedness(array) === 100) {
-            // Already sorted, reset first
-            resetToOriginal();
-        }
-        
-        const speed = parseInt(speedInput.value);
-        
-        // Use WASM for instant mode (speed >= 150)
-        if (speed >= 150 && wasmReady) {
-            startBtn.textContent = '⏳ Running...';
-            startBtn.disabled = true;
-            
-            // Use setTimeout to allow UI to update
-            setTimeout(() => {
-                runInstantSort();
-                startBtn.textContent = '▶ Start Sort';
-                startBtn.disabled = false;
-            }, 10);
-        } else {
-            isRunning = true;
-            startBtn.textContent = '⏸ Pause';
-            animate();
-        }
+        playbackInterval = setTimeout(() => {
+            animationId = requestAnimationFrame(playbackStep);
+        }, delay);
     }
 }
 
-// Step through
-function stepSort() {
+// Stop playback
+function stopPlayback() {
+    isRunning = false;
+    startBtn.textContent = '▶ Start Sort';
+    startBtn.disabled = false;
+    if (playbackInterval) {
+        clearTimeout(playbackInterval);
+        playbackInterval = null;
+    }
+    if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+    }
+}
+
+// Start/pause
+async function toggleSort() {
     if (isRunning) {
-        isRunning = false;
-        startBtn.textContent = '▶ Start Sort';
+        stopPlayback();
+        return;
     }
     
-    if (!sortingGenerator) {
-        sortingGenerator = bubbleSortGenerator();
+    // If already sorted, reset first
+    if (sortResult && playbackIndex >= sortResult.iterations.length - 1) {
+        resetToOriginal();
     }
     
-    // Run multiple steps until we hit an iteration or done
-    let keepGoing = true;
-    while (keepGoing) {
-        keepGoing = runStep();
-        if (!sortingGenerator) break;
+    // If we don't have sort results yet, compute them
+    if (!sortResult) {
+        startBtn.textContent = '⏳ Computing...';
+        startBtn.disabled = true;
         
-        // Peek at what happened
-        const sortednessNow = calculateSortedness(array);
-        if (sortednessNow === 100) break;
+        // Allow UI to update before heavy computation
+        await new Promise(resolve => setTimeout(resolve, 10));
+        
+        await runWasmSort();
+        
+        startBtn.disabled = false;
+    }
+    
+    // Start playback
+    isRunning = true;
+    startBtn.textContent = '⏸ Pause';
+    playbackStep();
+}
+
+// Step through one iteration
+async function stepSort() {
+    stopPlayback();
+    
+    // If we don't have sort results yet, compute them
+    if (!sortResult) {
+        startBtn.textContent = '⏳ Computing...';
+        startBtn.disabled = true;
+        await new Promise(resolve => setTimeout(resolve, 10));
+        await runWasmSort();
+        startBtn.disabled = false;
+    }
+    
+    // Advance one iteration
+    if (playbackIndex < sortResult.iterations.length - 1) {
+        playbackIndex++;
+        applyIteration(playbackIndex);
+        renderArray();
+        updateStats();
+        updateCharts();
+    }
+    
+    // If we reached the end, apply final state
+    if (playbackIndex >= sortResult.iterations.length - 1) {
+        applyFinalState();
+        renderArray();
+        updateStats();
+        updateCharts();
     }
 }
 
