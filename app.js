@@ -1,17 +1,46 @@
-// Import WASM module
+// Import WASM module for generation (sorting done in worker)
 import init, { generate_array as wasm_generate_array, run_sort as wasm_run_sort } from './bubble_sort_wasm.js';
 
-// WASM initialization
+// WASM initialization for main thread (used for array generation)
 let wasmReady = false;
 let wasmInitPromise = init().then(() => {
     wasmReady = true;
-    console.log('WASM module loaded');
+    console.log('WASM module loaded (main thread)');
 });
+
+// Web Worker for sort computation (keeps UI responsive)
+let sortWorker = null;
+try {
+    sortWorker = new Worker('./worker.js', { type: 'module' });
+    sortWorker.onmessage = handleWorkerMessage;
+    sortWorker.onerror = (e) => console.error('Worker error:', e);
+} catch (e) {
+    console.warn('Web Worker not supported, falling back to main thread');
+}
 
 // Sort result from WASM (for playback)
 let sortResult = null;
 let playbackIndex = 0;
 let playbackInterval = null;
+let sortResolve = null; // Promise resolver for async sort
+
+// Handle messages from worker
+function handleWorkerMessage(e) {
+    const { type, payload } = e.data;
+    if (type === 'ready') {
+        console.log('WASM Worker ready');
+    } else if (type === 'sortComplete') {
+        sortResult = payload;
+        if (sortResolve) {
+            sortResolve(sortResult);
+            sortResolve = null;
+        }
+    }
+}
+
+// Canvas for array visualization
+let canvas = null;
+let ctx = null;
 
 // Seeded random number generator (mulberry32)
 function mulberry32(seed) {
@@ -71,7 +100,7 @@ let stabilityViolations = 0;
 let charts = {};
 
 // DOM elements
-const arrayDisplay = document.getElementById('arrayDisplay');
+const arrayCanvas = document.getElementById('arrayCanvas');
 const generateBtn = document.getElementById('generateBtn');
 const startBtn = document.getElementById('startBtn');
 const stepBtn = document.getElementById('stepBtn');
@@ -429,6 +458,7 @@ function resetState() {
     };
     sortResult = null;
     playbackIndex = 0;
+    clearCheckpoints();
     startBtn.textContent = '▶ Start Sort';
     if (animationId) {
         cancelAnimationFrame(animationId);
@@ -451,42 +481,71 @@ function resetToOriginal() {
 }
 
 // Render array
-function renderArray(comparing = [], swapping = []) {
-    const maxValue = Math.max(...array.map(item => item.value));
-    const containerWidth = arrayDisplay.offsetWidth - 20;
-    const gap = array.length > 100 ? 0 : 1;
-    const barWidth = Math.max(2, Math.floor((containerWidth - gap * array.length) / array.length));
-    const showValues = array.length <= 30;
+// Initialize canvas
+function initCanvas() {
+    canvas = arrayCanvas;
+    ctx = canvas.getContext('2d');
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+}
+
+function resizeCanvas() {
+    if (!canvas) return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width - 30;
+    canvas.height = 180;
+}
+
+// Render array using canvas (much faster than DOM)
+function renderArray() {
+    if (!ctx || !array.length) return;
     
-    // Toggle value display class
-    if (showValues) {
-        arrayDisplay.classList.add('show-values');
-    } else {
-        arrayDisplay.classList.remove('show-values');
+    const width = canvas.width;
+    const height = canvas.height;
+    const n = array.length;
+    const maxValue = Math.max(...array.map(item => item.value), 1);
+    
+    // Clear canvas
+    ctx.fillStyle = '#16213e';
+    ctx.fillRect(0, 0, width, height);
+    
+    // Calculate bar dimensions
+    const barWidth = Math.max(1, width / n);
+    const gap = n > 500 ? 0 : (n > 100 ? 0.5 : 1);
+    const effectiveBarWidth = Math.max(1, barWidth - gap);
+    
+    // Draw bars
+    for (let i = 0; i < n; i++) {
+        const item = array[i];
+        const barHeight = (item.value / maxValue) * (height - 10);
+        const x = i * barWidth;
+        const y = height - barHeight;
+        
+        // Color based on item color
+        if (item.color === 'red') {
+            ctx.fillStyle = '#ff4466';
+        } else {
+            ctx.fillStyle = '#00ff88';
+        }
+        
+        ctx.fillRect(x, y, effectiveBarWidth, barHeight);
     }
     
-    arrayDisplay.innerHTML = array.map((item, idx) => {
-        const height = (item.value / maxValue) * 180;
-        const isComparing = comparing.includes(idx);
-        const isSwapping = swapping.includes(idx);
-        const gradient = item.color === 'red' 
-            ? 'linear-gradient(to top, #ff4466, #ff6688)'
-            : 'linear-gradient(to top, #00ff88, #44ffaa)';
-        
-        let classes = 'bar';
-        if (isComparing) classes += ' comparing';
-        if (isSwapping) classes += ' swapping';
-        
-        return `
-            <div class="${classes}" style="
-                height: ${height}px;
-                width: ${barWidth}px;
-                background: ${gradient};
-            ">
-                <span class="bar-value">${item.value}</span>
-            </div>
-        `;
-    }).join('');
+    // Draw value labels for small arrays
+    if (n <= 40) {
+        ctx.fillStyle = '#fff';
+        ctx.font = `${Math.min(10, barWidth * 0.8)}px sans-serif`;
+        ctx.textAlign = 'center';
+        for (let i = 0; i < n; i++) {
+            const item = array[i];
+            const barHeight = (item.value / maxValue) * (height - 10);
+            const x = i * barWidth + effectiveBarWidth / 2;
+            const y = height - barHeight + 12;
+            if (barHeight > 15) {
+                ctx.fillText(item.value.toString(), x, y);
+            }
+        }
+    }
 }
 
 // Update stats display
@@ -528,21 +587,36 @@ function recordHistory() {
 }
 
 // Update charts
+// Sample data for charts when there are many points
+function sampleData(data, maxPoints = 200) {
+    if (data.length <= maxPoints) return data;
+    const step = Math.ceil(data.length / maxPoints);
+    return data.filter((_, i) => i % step === 0 || i === data.length - 1);
+}
+
+function sampleLabels(labels, maxPoints = 200) {
+    if (labels.length <= maxPoints) return labels;
+    const step = Math.ceil(labels.length / maxPoints);
+    return labels.filter((_, i) => i % step === 0 || i === labels.length - 1);
+}
+
 function updateCharts() {
+    const maxPoints = 200; // Limit chart points for performance
+    
     // Sortedness chart
-    charts.sortedness.data.labels = history.iterations;
-    charts.sortedness.data.datasets[0].data = history.sortedness;
+    charts.sortedness.data.labels = sampleLabels(history.iterations, maxPoints);
+    charts.sortedness.data.datasets[0].data = sampleData(history.sortedness, maxPoints);
     charts.sortedness.update('none');
 
     // Color position chart
-    charts.colorPosition.data.labels = history.iterations;
-    charts.colorPosition.data.datasets[0].data = history.redAvgPos;
-    charts.colorPosition.data.datasets[1].data = history.greenAvgPos;
+    charts.colorPosition.data.labels = sampleLabels(history.iterations, maxPoints);
+    charts.colorPosition.data.datasets[0].data = sampleData(history.redAvgPos, maxPoints);
+    charts.colorPosition.data.datasets[1].data = sampleData(history.greenAvgPos, maxPoints);
     charts.colorPosition.update('none');
 
     // Clustering chart
-    charts.clustering.data.labels = history.iterations;
-    charts.clustering.data.datasets[0].data = history.clustering;
+    charts.clustering.data.labels = sampleLabels(history.iterations, maxPoints);
+    charts.clustering.data.datasets[0].data = sampleData(history.clustering, maxPoints);
     charts.clustering.update('none');
 
     // Swap rate chart
@@ -552,10 +626,12 @@ function updateCharts() {
     charts.swapRate.data.datasets[0].data = [totalRR, totalGG, totalRG];
     charts.swapRate.update('none');
 
-    // Correlation chart (scatter of current array)
+    // Correlation chart (scatter of current array) - sample for large arrays
+    const sampleStep = array.length > 500 ? Math.ceil(array.length / 500) : 1;
     const redData = [];
     const greenData = [];
     array.forEach((item, idx) => {
+        if (idx % sampleStep !== 0) return;
         const point = { x: idx, y: item.value };
         if (item.color === 'red') redData.push(point);
         else greenData.push(point);
@@ -565,8 +641,8 @@ function updateCharts() {
     charts.correlation.update('none');
 
     // Stability chart
-    charts.stability.data.labels = history.iterations;
-    charts.stability.data.datasets[0].data = history.stability;
+    charts.stability.data.labels = sampleLabels(history.iterations, maxPoints);
+    charts.stability.data.datasets[0].data = sampleData(history.stability, maxPoints);
     charts.stability.update('none');
 
     // Update analysis
@@ -599,10 +675,6 @@ function getIterationsPerFrame() {
 
 // Run the sort via WASM and store results for playback
 async function runWasmSort() {
-    if (!wasmReady) {
-        await wasmInitPromise;
-    }
-    
     const noSwapProb = parseInt(defectNoSwap?.value || 0) / 100;
     
     // Convert array to format WASM expects
@@ -612,25 +684,72 @@ async function runWasmSort() {
         original_index: item.originalIndex
     }));
     
-    // Run the sort - this is instant even for large arrays
-    sortResult = wasm_run_sort(wasmArray, noSwapProb);
-    playbackIndex = 0;
-    
-    return sortResult;
+    // Try to use worker for non-blocking sort
+    if (sortWorker) {
+        return new Promise((resolve) => {
+            sortResolve = resolve;
+            sortWorker.postMessage({
+                type: 'sort',
+                payload: { array: wasmArray, noSwapProb }
+            });
+        }).then(result => {
+            sortResult = result;
+            playbackIndex = 0;
+            return result;
+        });
+    } else {
+        // Fallback to main thread
+        if (!wasmReady) {
+            await wasmInitPromise;
+        }
+        sortResult = wasm_run_sort(wasmArray, noSwapProb);
+        playbackIndex = 0;
+        return sortResult;
+    }
 }
 
 // Replay the array state up to a specific iteration by applying swaps
+// Cache for array states at checkpoints (every N iterations)
+let arrayCheckpoints = new Map();
+const CHECKPOINT_INTERVAL = 100;
+
 function replayArrayToIteration(iterIndex) {
-    // Start from original array
-    array = originalArray.map(item => ({ ...item }));
+    // Find nearest checkpoint before iterIndex
+    let startIter = 0;
+    let checkpointIter = 0;
     
-    // Apply all swaps up to and including iterIndex
-    for (let i = 0; i <= iterIndex && i < sortResult.iterations.length; i++) {
+    for (const [iter, _] of arrayCheckpoints) {
+        if (iter <= iterIndex && iter > checkpointIter) {
+            checkpointIter = iter;
+        }
+    }
+    
+    if (checkpointIter > 0 && arrayCheckpoints.has(checkpointIter)) {
+        // Start from checkpoint
+        array = arrayCheckpoints.get(checkpointIter).map(item => ({ ...item }));
+        startIter = checkpointIter + 1;
+    } else {
+        // Start from original
+        array = originalArray.map(item => ({ ...item }));
+        startIter = 0;
+    }
+    
+    // Apply swaps from startIter to iterIndex
+    for (let i = startIter; i <= iterIndex && i < sortResult.iterations.length; i++) {
         const iter = sortResult.iterations[i];
         for (const [a, b] of iter.swaps) {
             [array[a], array[b]] = [array[b], array[a]];
         }
+        
+        // Save checkpoint
+        if ((i + 1) % CHECKPOINT_INTERVAL === 0 && !arrayCheckpoints.has(i)) {
+            arrayCheckpoints.set(i, array.map(item => ({ ...item })));
+        }
     }
+}
+
+function clearCheckpoints() {
+    arrayCheckpoints.clear();
 }
 
 // Apply a specific iteration's state to the display
@@ -897,5 +1016,6 @@ function updateAnalysis() {
 }
 
 // Initialize
+initCanvas();
 initCharts();
 generateArray();

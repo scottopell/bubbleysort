@@ -131,40 +131,9 @@
             padding: 15px;
             margin-bottom: 20px;
         }
-        .array-display {
-            display: flex;
-            align-items: flex-end;
-            justify-content: center;
-            gap: 1px;
+        #arrayCanvas {
+            width: 100%;
             height: 180px;
-            overflow-x: auto;
-            padding: 10px 5px;
-        }
-        .bar {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: flex-end;
-            min-width: 2px;
-            transition: none;
-            border-radius: 1px 1px 0 0;
-            position: relative;
-        }
-        .bar.comparing {
-            box-shadow: 0 0 6px #fff;
-        }
-        .bar.swapping {
-            box-shadow: 0 0 8px #ffff00;
-        }
-        .bar-value {
-            font-size: 8px;
-            color: #fff;
-            text-shadow: 1px 1px 2px #000;
-            position: absolute;
-            top: 2px;
-            display: none;
-        }
-        .show-values .bar-value {
             display: block;
         }
         .legend {
@@ -298,7 +267,7 @@
     </div>
 
     <div class="array-container">
-        <div class="array-display" id="arrayDisplay"></div>
+        <canvas id="arrayCanvas" width="1200" height="200"></canvas>
         <div class="legend">
             <div class="legend-item">
                 <div class="legend-color" style="background: linear-gradient(to top, #ff4466, #ff6688)"></div>
