@@ -491,8 +491,8 @@ async function generateArray() {
         defectNoSwap: defectNoSwapValue
     };
     const session = createSession(sessionParams, sortResult, originalArray);
-    saveSession(session);
     currentSessionId = session.id;
+    saveSession(session);
     
     generateBtn.textContent = 'Generate';
     generateBtn.disabled = false;
