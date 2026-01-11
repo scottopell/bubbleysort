@@ -230,6 +230,7 @@ const defectNoSwap = document.getElementById('defectNoSwap');
 const uPlotTheme = {
     width: 350,
     height: 160,
+    pxAlign: 0,
     cursor: { show: false },
     legend: { show: true },
     scales: {
@@ -250,15 +251,34 @@ const uPlotTheme = {
     ]
 };
 
-function createLineChart(container, seriesConfig) {
+// Helper for retina canvas support
+function setupRetinaCanvas(canvas, width, height) {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    return ctx;
+}
+
+function createLineChart(container, seriesConfig, scaleOpts = {}) {
     const el = document.getElementById(container);
     if (!el) return null;
     el.innerHTML = '';
     
+    // If min/max are provided, disable auto-scaling
+    const hasFixedRange = 'min' in scaleOpts || 'max' in scaleOpts;
     const opts = {
         ...uPlotTheme,
         width: el.offsetWidth || 350,
         height: 160,
+        pxAlign: 0,
+        scales: {
+            x: { time: false },
+            y: { auto: !hasFixedRange, ...scaleOpts }
+        },
         series: [
             { label: 'Iteration' },
             ...seriesConfig
@@ -271,7 +291,7 @@ function createLineChart(container, seriesConfig) {
 function initCharts() {
     charts.sortedness = createLineChart('sortednessChart', [
         { label: 'Sorted %', stroke: '#00d9ff', width: 2, fill: 'rgba(0,217,255,0.1)' }
-    ]);
+    ], { min: 0, max: 100 });
     
     charts.colorPosition = createLineChart('colorPositionChart', [
         { label: 'Red Pos', stroke: '#ff4466', width: 2 },
@@ -280,11 +300,11 @@ function initCharts() {
     
     charts.clustering = createLineChart('clusteringChart', [
         { label: 'Clustering', stroke: '#ffaa00', width: 2, fill: 'rgba(255,170,0,0.1)' }
-    ]);
+    ], { min: 0, max: 1 });
     
     charts.stability = createLineChart('stabilityChart', [
         { label: 'Stability', stroke: '#00ffff', width: 2, fill: 'rgba(0,255,255,0.1)' }
-    ]);
+    ], { min: 0, max: 2 });
     
     // Swap rate - we'll render with canvas instead of uPlot (bar chart)
     charts.swapRate = { el: document.getElementById('swapRateChart') };
@@ -571,16 +591,18 @@ function initCanvas() {
 function resizeCanvas() {
     if (!canvas) return;
     const rect = canvas.parentElement.getBoundingClientRect();
-    canvas.width = rect.width - 30;
-    canvas.height = 180;
+    const width = rect.width - 30;
+    const height = 180;
+    ctx = setupRetinaCanvas(canvas, width, height);
 }
 
 // Render array using canvas (much faster than DOM)
 function renderArray() {
     if (!ctx || !array.length) return;
     
-    const width = canvas.width;
-    const height = canvas.height;
+    // Use logical dimensions (CSS pixels), not physical pixels
+    const width = parseInt(canvas.style.width) || canvas.width;
+    const height = parseInt(canvas.style.height) || canvas.height;
     const n = array.length;
     const maxValue = Math.max(...array.map(item => item.value), 1);
     
@@ -692,10 +714,7 @@ function drawBarChart(el, data, labels, colors) {
     
     const width = el.offsetWidth || 350;
     const height = 160;
-    canvas.width = width;
-    canvas.height = height;
-    
-    const ctx = canvas.getContext('2d');
+    const ctx = setupRetinaCanvas(canvas, width, height);
     ctx.fillStyle = '#16213e';
     ctx.fillRect(0, 0, width, height);
     
@@ -735,10 +754,7 @@ function drawScatterChart(el, redData, greenData) {
     
     const width = el.offsetWidth || 350;
     const height = 160;
-    canvas.width = width;
-    canvas.height = height;
-    
-    const ctx = canvas.getContext('2d');
+    const ctx = setupRetinaCanvas(canvas, width, height);
     ctx.fillStyle = '#16213e';
     ctx.fillRect(0, 0, width, height);
     
